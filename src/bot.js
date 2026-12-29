@@ -1,7 +1,7 @@
 // 脚本 AI（"经典 AI"）：A* 寻路 + 掩体/探头 + 距离带侧移对枪 + 情报/声音搜索 + 分路推进
 // 作用：① 行为克隆的教师 ② 训练对练基线 ③ 设置页可切换的"脚本 AI"引擎
 import { CFG, TEAMS } from './config.js';
-import { DEG, clamp, wrapAngle, raycast } from './geom.js';
+import { DEG, clamp, wrapAngle, raycast, pointSegmentDist } from './geom.js';
 
 export class BotBrain {
   constructor(opts = {}) {
@@ -145,7 +145,14 @@ export class BotBrain {
       desiredAngle = Math.atan2(target.y - a.y, target.x - a.x);
       const aimErr = Math.abs(wrapAngle(desiredAngle - a.angle));
       const tolDeg = (def.spread.baseDeg + gun.bloom) * 0.6 + 0.8 + (tDist < 8 ? 1.5 : 0);
-      if (!reloading && aimErr < tolDeg * DEG && tDist <= def.range * 0.92 && ammo > 0) fire = true;
+      if (!reloading && aimErr < tolDeg * DEG && tDist <= def.range * 0.92 && ammo > 0) {
+        fire = true;
+        // 队友挡在枪线上就不开火（避免误伤）
+        for (const m of team.agents) {
+          if (m === a) continue;
+          if (pointSegmentDist(m.x, m.y, a.x, a.y, target.x, target.y) < 1.5) { fire = false; break; }
+        }
+      }
 
       if (hpFrac < 0.45 || reloading) {
         // 低血/换弹：退到掩体

@@ -4,6 +4,20 @@
 > 两支 AI 阵营 —— **红方 AKS-74U ×5**（120 血、射速极快、散布大、声音 ×1.5）与 **蓝方 M4A1 ×5**（100 血、射速中等、精度高）——
 > 在「田字格码头」地图上对战，由**自研并训练的 RNN 策略网络**驱动（每个阵营各一份权重）。
 
+## 截图
+
+| 开始菜单 | 游戏设置 |
+|---|---|
+| ![menu](docs/screenshots/01-menu.png) | ![settings](docs/screenshots/02-settings.png) |
+
+| 观战：RNN 模型（红C 开火 / 蓝C 开火，右侧实时状态） | 观战：脚本 AI + 视野扇形 + 声波 |
+|---|---|
+| ![rnn](docs/screenshots/04-game-rnn.png) | ![bots](docs/screenshots/03-game-bots-cones.png) |
+
+| 击杀播报 + AI 情报标记 | 结算面板 | 手机横屏紧凑布局 |
+|---|---|---|
+| ![kf](docs/screenshots/05-game-killfeed.png) | ![result](docs/screenshots/06-result.png) | ![small](docs/screenshots/07-small-landscape.png) |
+
 ---
 
 ## 1. 快速开始
@@ -140,10 +154,24 @@ node tools/bc-metrics.js --dir models --seconds 120   # 离线模仿指标（P/R
 
 ### 4.4 当前模型表现（见 `models/*.json` 的 `meta`）
 
-EVAL_RESULTS_PLACEHOLDER
+最终入库模型 = 行为克隆（BC，430 迭代 / 约 600 万样本）+ 标定头（fire/reload 阈值、turnGain 4.5），详见 [docs/EVALUATION.md](docs/EVALUATION.md)。
 
-> 说明：BC 的离线模仿指标不错（fire P/R ≈ 0.9，8 方向一致率 ≈ 50%），但"自己走位后的状态分布"与教师轨迹有偏移，
-> 实战胜率低于教师；ES 微调有所改善。这正是"RNN 策略 + 少量算力（8 核 CPU、几分钟）"的现实结果，后续可继续加训练量/换 GRU/PPO。
+```
+# 离线模仿（教师轨迹，120s×10 体）
+red : 8dirAcc 52.8%  fire P/R 75%/95%  reload P/R 74%/91%
+blue: 8dirAcc 49.4%  fire P/R 70%/95%  reload P/R 86%/86%
+
+# 完整赛制（三局两胜，n=6，seed0=500）
+红模型(红) vs 教师(蓝) ：比赛 1 胜 5 负，场均击杀 39.3 : 45.8，命中率 35% / 65%
+教师(红) vs 蓝模型(蓝) ：比赛 0 胜 6 负，场均击杀 43.0 : 34.2，命中率 41% / 37%
+# quickplay（3 种子 × 2 对位）
+RNN红 vs 教师蓝: 场均击杀 55.0 : 58.0（小局 4:5，接近五五开）
+教师红 vs RNN蓝: 场均击杀 28.3 : 40.0
+```
+
+> 如实说明：RNN 队能和脚本教师打得有来有回，但胜率仍低于教师；ES 自博弈微调做了 4 组尝试（记录见 docs/EVALUATION.md），
+> 在 8 核 CPU、每组几分钟的预算下不稳定（容易漂向"消极不接战"的局部最优），没有超过 BC 基线，所以最终权重取 BC。
+> 训练过程中的关键坑与修法（开火标签稀疏、换弹标签只有 1 帧、tanh 转向偏软、DAgger 漂移、转向增益标定）都写在 docs/EVALUATION.md §5。
 
 ---
 

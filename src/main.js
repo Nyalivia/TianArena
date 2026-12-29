@@ -385,8 +385,18 @@ async function init() {
       // 快进若干秒（截图/调试用，跳过后面的渲染帧）
       const stepDt = 1 / CFG.tickRate;
       const n = Math.round(ff * CFG.tickRate);
-      for (let i = 0; i < n && app.world && app.world.phase !== 'ended'; i++) app.world.step(stepDt);
+      let matchEnd = null;
+      const tail = [];
+      for (let i = 0; i < n && app.world && app.world.phase !== 'ended'; i++) {
+        app.world.step(stepDt);
+        for (const ev of app.world.drainEvents()) {
+          if (ev.type === 'matchEnd') matchEnd = ev;
+          if (ev.type === 'kill') { tail.push(ev); if (tail.length > 3) tail.shift(); }
+        }
+      }
       if (app.world) app.world.drainEvents();
+      for (const ev of tail) addKillFeed(ev, app.world);
+      if (matchEnd) showResult(matchEnd);
       app.acc = 0;
     }
   }

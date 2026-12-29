@@ -108,7 +108,16 @@ export function segmentCircleDist(ox, oy, dx, dy, cx, cy, r, maxDist) {
   return t;
 }
 
-// 线段 (x0,y0)->(x1,y1) 与线段 (ax,ay)->(bx,by) 是否相交（选用的掩体/探头检测，可选）
+// 点到线段的距离（教师避免穿过队友开枪用）
+export function pointSegmentDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax;
+  const dy = by - ay;
+  const len2 = dx * dx + dy * dy;
+  let t = len2 > 0 ? ((px - ax) * dx + (py - ay) * dy) / len2 : 0;
+  t = clamp(t, 0, 1);
+  return Math.hypot(px - (ax + dx * t), py - (ay + dy * t));
+}
+
 export function pointInRect(px, py, rect) {
   return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
 }
