@@ -1,0 +1,133 @@
+// 自研 RNN 策略网络：Elman RNN  h_t = tanh(Wx x_t + Wh h_{t-1} + bh),  y_t = Wo h_t + bo
+// 前 3 维输出 tanh（转向/前后/侧移），后 2 维 sigmoid（开火/换弹）
+import { CFG } from './config.js';
+
+export const DEFAULT_SPEC = { inputDim: CFG.rnn.inputDim, hiddenDim: CFG.rnn.hiddenDim, outputDim: CFG.rnn.outputDim };
+
+export function paramCount(spec) {
+  const { inputDim: I, hiddenDim: H, outputDim: O } = spec;
+  return H * I + H * H + H + O * H + O;
+}
+
+export class Rnn {
+  constructor(spec, weights) {
+    this.spec = spec;
+    const I = spec.inputDim;
+    const H = spec.hiddenDim;
+    const O = spec.outputDim;
+    this.I = I; this.H = H; this.O = O;
+    this.oWx = 0;
+    this.oWh = H * I;
+    this.oBh = this.oWh + H * H;
+    this.oWo = this.oBh + H;
+    this.oBo = this.oWo + O * H;
+    this.nParams = this.oBo + O;
+    this.p = weights ? Float64Array.from(weights) : new Float64Array(this.nParams);
+    this.h = new Float64Array(H);
+    this.hNext = new Float64Array(H);
+    this.hPrev = new Float64Array(H);
+    this.logits = new Float64Array(O);
+    this.act = new Float64Array(O);
+  }
+
+  reset() {
+    this.h.fill(0);
+  }
+
+  forward(x) {
+    const { I, H, O, p, h, hNext, hPrev, logits, act } = this;
+    const oWx = this.oWx;
+    const oWh = this.oWh;
+    const oBh = this.oBh;
+    const oWo = this.oWo;
+    const oBo = this.oBo;
+    hPrev.set(h);
+    for (let j = 0; j < H; j++) {
+      let s = p[oBh + j];
+      const rw = oWx + j * I;
+      for (let i = 0; i < I; i++) s += p[rw + i] * x[i];
+      const rwh = oWh + j * H;
+      for (let k = 0; k < H; k++) s += p[rwh + k] * h[k];
+      hNext[j] = Math.tanh(s);
+    }
+    h.set(hNext);
+    for (let o = 0; o < O; o++) {
+      let z = p[oBo + o];
+      const ro = oWo + o * H;
+      for (let k = 0; k < H; k++) z += p[ro + k] * h[k];
+      logits[o] = z;
+      act[o] = o < 3 ? Math.tanh(z) : 1 / (1 + Math.exp(-z));
+    }
+    return act;
+  }
+}
+
+export function randomWeights(spec, rng) {
+  const n = paramCount(spec);
+  const w = new Float64Array(n);
+  const { inputDim: I, hiddenDim: H, outputDim: O } = spec;
+  const sIn = 0.6 / Math.sqrt(I);
+  const sH = 0.35 / Math.sqrt(H);
+  const sOut = 0.5 / Math.sqrt(H);
+  let k = 0;
+  for (let i = 0; i < H * I; i++) w[k++] = (rng() * 2 - 1) * sIn * 1.7;
+  for (let i = 0; i < H * H; i++) w[k++] = (rng() * 2 - 1) * sH * 1.7;
+  for (let i = 0; i < H; i++) w[k++] = 0;
+  for (let i = 0; i < O * H; i++) w[k++] = (rng() * 2 - 1) * sOut * 1.7;
+  for (let i = 0; i < O; i++) w[k++] = i < 3 ? 0 : -1.2; // 初始默认不开火/不换弹
+  return w;
+}
+
+export function serializeModel(rnn, meta) {
+  return {
+    format: 'arena-rnn/v1',
+    architecture: 'elman-rnn',
+    spec: rnn.spec,
+    meta: meta || {},
+    weights: Array.from(rnn.p, (v) => Math.round(v * 1e5) / 1e5),
+  };
+}
+
+export function deserializeModel(json) {
+  return new Rnn(json.spec, json.weights);
+}
+
+// 由网络输出解码动作
+export function decodeAction(act) {
+  return {
+    turn: act[0],
+    fwd: act[1],
+    strafe: act[2],
+    fire: act[3] > 0.5,
+    reload: act[4] > 0.5,
+    raw: act,
+  };
+}
+
+// 八方向量化（以朝向为 +Y 的平面直角坐标系：fwd 前 / strafe 右）
+export function quantize8(fwd, strafe, deadzone = 0.3) {
+  const m = Math.hypot(fwd, strafe);
+  if (m < deadzone) return { f: 0, s: 0 };
+  const k = Math.round(Math.atan2(strafe, fwd) / (Math.PI / 4));
+  const th = k * (Math.PI / 4);
+  const f = Math.round(Math.cos(th) * 1e6) / 1e6;
+  const s = Math.round(Math.sin(th) * 1e6) / 1e6;
+  return { f, s };
+}
+
+// 观察者模式：把模型包成"脑子"
+export class RnnBrain {
+  constructor(model) {
+    this.kind = 'rnn';
+    this.model = model; // Rnn
+    this.actCount = 0;
+  }
+  reset() {
+    this.model.reset();
+  }
+  act(feat) {
+    const y = this.model.forward(feat);
+    this.actCount++;
+    return decodeAction(y);
+  }
+}

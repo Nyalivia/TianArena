@@ -1,0 +1,48 @@
+// 所有可调参数集中在此。数值依据见 docs/PLAN.md 与 README。
+export const CFG = {
+  tickRate: 60, // 仿真 tick 频率
+  agent: {
+    radius: 0.9, // 碰撞半径
+    speed: 6.2, // 移动速度（单位/秒），无惯性
+    maxTurnRate: 900, // 转向速度（度/秒），"转向不受限制" 的工程实现（可调）
+    visionRange: 28, // 视野距离
+    visionHalfAngle: 60, // 视野半角（度）→ 前方 120°
+    bodyHalfWidth: 1.0, // 三角形底宽的一半
+    bodyLength: 4.0, // 三角形高（= 2 × 底）
+    muzzleOffset: 1.5, // 枪口相对角色中心的前向距离
+  },
+  rules: {
+    teamSize: 5,
+    killScore: 1, // 每次击杀 1 分
+    scoreCap: 20, // 一局 20 分
+    roundTime: 180, // 一局 3 分钟
+    roundsToWin: 2, // 三局两胜
+    maxRounds: 3,
+    roundBreak: 3.0, // 局间换边提示时长（秒）
+    invulnTime: 3.0, // 复活无敌时间
+    respawnDelay: 0, // 立即复活
+    intelMemory: 8.0, // 队伍共享情报的保留时间（秒）
+    hitBearingNoise: 7 * Math.PI / 180, // 受击方位误差（标准差近似）
+    hitMemory: 1.5, // 受击方位记忆时长（秒）
+  },
+  audio: {
+    memory: 1.2, // 声音记忆时长（秒）
+    moveInterval: 0.35, // 移动噪声最小发射间隔（秒）
+    bearingErrorBase: 0.1, // 声音方位误差：基础（弧度）
+    bearingErrorRange: 0.35, // 声音方位误差：随距离占比放大（弧度）
+    maxPerAgent: 6,
+  },
+  rnn: {
+    inputDim: 84,
+    hiddenDim: 32,
+    outputDim: 5,
+  },
+};
+
+// 阵营定义：颜色/武器/血量随阵营走，换边只换左右出生侧
+export const TEAMS = {
+  red: { key: 'red', name: '红方', short: '红', color: '#ff5a4d', dark: '#5a1712', weapon: 'AKS74U', hp: 120, noiseMul: 1.5 },
+  blue: { key: 'blue', name: '蓝方', short: '蓝', color: '#4aa8ff', dark: '#123a63', weapon: 'M4A1', hp: 100, noiseMul: 1.0 },
+};
+
+export const LETTERS = ['A', 'B', 'C', 'D', 'E'];

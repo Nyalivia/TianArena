@@ -1,0 +1,145 @@
+// 观测向量（84 维）。全部在"朝向坐标系"内：x 轴 = 前方，y 轴 = 右方。
+// 布局见 docs/PLAN.md §5.2
+import { CFG } from './config.js';
+import { DEG, clamp, wrapAngle, raycast } from './geom.js';
+
+export const INPUT_DIM = CFG.rnn.inputDim;
+export const WALL_ANGLES = [-160, -120, -80, -40, 0, 40, 80, 120, 160].map((d) => d * DEG);
+
+export function buildFeatures(a, w, out) {
+  const f = out || a.featBuf || (a.featBuf = new Float32Array(INPUT_DIM));
+  f.fill(0);
+  const A = CFG.agent;
+  const R = CFG.rules;
+  const g = a.gun;
+  const def = g.def;
+  const team = w.teams[a.team];
+  const enemyTeam = w.teams[a.team === 'red' ? 'blue' : 'red'];
+  const fx = Math.cos(a.angle);
+  const fy = Math.sin(a.angle);
+  const rx = -fy;
+  const ry = fx;
+
+  // ---- 自身 / 对局（0..17）----
+  f[0] = a.hp / a.maxHp;
+  f[1] = (g.mag + g.chamber) / (def.magSize + 1);
+  f[2] = g.chamber;
+  f[3] = g.reloading ? 1 : 0;
+  f[4] = g.reloading && g.reloadTotal > 0 ? 1 - g.reloadT / g.reloadTotal : 0;
+  f[5] = clamp(g.cooldown / (60 / def.rpm), 0, 1);
+  f[6] = a.invuln / R.invulnTime;
+  f[7] = a.moving ? 1 : 0;
+  f[8] = a.x / w.map.width;
+  f[9] = a.y / w.map.height;
+  f[10] = team.side === 'left' ? -1 : 1;
+  f[11] = team.roundScore / R.scoreCap;
+  f[12] = enemyTeam.roundScore / R.scoreCap;
+  f[13] = w.timeLeft / R.roundTime;
+  f[14] = w.roundIndex / Math.max(1, R.maxRounds - 1);
+  f[15] = def.spread.maxBloomDeg > 0 ? g.bloom / def.spread.maxBloomDeg : 0;
+  f[16] = clamp(a.dmgRecent / 40, 0, 1);
+  f[17] = w.time - a.lastFiredAt < 0.2 ? 1 : 0;
+
+  // ---- 视野中的敌人（19..30，3 个槽，按距离取最近的）----
+  const vis = a.visible;
+  const visN = Math.min(3, vis.length);
+  const used = a._visUsed || (a._visUsed = [false, false, false, false, false]);
+  used.fill(false);
+  const base19 = 19;
+  for (let s = 0; s < visN; s++) {
+    let bi = -1;
+    let bd = Infinity;
+    for (let i = 0; i < vis.length; i++) {
+      if (used[i]) continue;
+      const e = vis[i];
+      const d = Math.hypot(e.x - a.x, e.y - a.y);
+      if (d < bd) { bd = d; bi = i; }
+    }
+    if (bi < 0) break;
+    used[bi] = true;
+    const e = vis[bi];
+    const dx = e.x - a.x;
+    const dy = e.y - a.y;
+    const o = base19 + s * 4;
+    f[o] = 1;
+    f[o + 1] = clamp((dx * fx + dy * fy) / A.visionRange, -1, 1);
+    f[o + 2] = clamp((dx * rx + dy * ry) / A.visionRange, -1, 1);
+    f[o + 3] = clamp(bd / A.visionRange, 0, 1);
+  }
+
+  // ---- 队伍共享情报（31..40，2 个槽，不含当前可见的，按新鲜度）----
+  let n = 0;
+  const cand = a._intelCand || (a._intelCand = []);
+  cand.length = 0;
+  for (const [id, rec] of team.intel) {
+    let seen = false;
+    for (let i = 0; i < vis.length; i++) if (vis[i].id === id) { seen = true; break; }
+    if (seen) continue;
+    cand.push(rec);
+  }
+  cand.sort((p, q) => p.age - q.age);
+  n = Math.min(2, cand.length);
+  for (let s = 0; s < n; s++) {
+    const rec = cand[s];
+    const dx = rec.x - a.x;
+    const dy = rec.y - a.y;
+    const o = 31 + s * 5;
+    f[o] = 1;
+    f[o + 1] = clamp((dx * fx + dy * fy) / 40, -1, 1);
+    f[o + 2] = clamp((dx * rx + dy * ry) / 40, -1, 1);
+    f[o + 3] = clamp(Math.hypot(dx, dy) / 40, 0, 1);
+    f[o + 4] = clamp(rec.age / R.intelMemory, 0, 1);
+  }
+
+  // ---- 声音（41..52，2 个槽，按响度）----
+  const snd = a.sounds;
+  const sc = a._sndCand || (a._sndCand = []);
+  sc.length = 0;
+  for (let i = 0; i < snd.length; i++) sc.push(snd[i]);
+  sc.sort((p, q) => q.loudness - p.loudness);
+  const sn = Math.min(2, sc.length);
+  for (let s = 0; s < sn; s++) {
+    const e = sc[s];
+    const rel = wrapAngle(e.bearing - a.angle);
+    const o = 41 + s * 6;
+    f[o] = 1;
+    f[o + 1] = Math.sin(rel);
+    f[o + 2] = Math.cos(rel);
+    f[o + 3] = clamp(e.loudness, 0, 1);
+    f[o + 4] = clamp(e.age / CFG.audio.memory, 0, 1);
+    f[o + 5] = e.kind === 'move' ? 1 : 0;
+  }
+
+  // ---- 受击方位（53..57）----
+  if (a.hit) {
+    const rel = wrapAngle(a.hit.bearing - a.angle);
+    f[53] = 1;
+    f[54] = Math.sin(rel);
+    f[55] = Math.cos(rel);
+    f[56] = clamp(a.hit.intensity, 0, 1);
+    f[57] = clamp(a.hit.age / R.hitMemory, 0, 1);
+  }
+
+  // ---- 墙体测距（58..66）----
+  for (let i = 0; i < WALL_ANGLES.length; i++) {
+    const ang = a.angle + WALL_ANGLES[i];
+    const d = raycast(w.solid, a.x, a.y, Math.cos(ang), Math.sin(ang), 10);
+    f[58 + i] = clamp(d / 10, 0, 1);
+  }
+
+  // ---- 队友（67..82，按字母顺序的其他 4 人）----
+  let slot = 0;
+  for (const m of team.agents) {
+    if (m === a) continue;
+    const dx = m.x - a.x;
+    const dy = m.y - a.y;
+    const o = 67 + slot * 4;
+    f[o] = 1;
+    f[o + 1] = clamp((dx * fx + dy * fy) / 30, -1, 1);
+    f[o + 2] = clamp((dx * rx + dy * ry) / 30, -1, 1);
+    f[o + 3] = m.hp / m.maxHp;
+    slot++;
+    if (slot >= 4) break;
+  }
+  return f;
+}

@@ -1,0 +1,114 @@
+// 基础几何工具：角度、圆-矩形推出、线段-矩形(slab)、raycast、线段-圆
+export const DEG = Math.PI / 180;
+
+export function clamp(v, a, b) {
+  return v < a ? a : v > b ? b : v;
+}
+
+export function wrapAngle(a) {
+  a = (a + Math.PI) % (2 * Math.PI);
+  if (a < 0) a += 2 * Math.PI;
+  return a - Math.PI;
+}
+
+export function dist(ax, ay, bx, by) {
+  return Math.hypot(ax - bx, ay - by);
+}
+
+// 若圆与矩形相交，返回把圆推出矩形后的圆心；否则返回 null
+export function resolveCircleRect(cx, cy, r, rect) {
+  const nx = clamp(cx, rect.x, rect.x + rect.w);
+  const ny = clamp(cy, rect.y, rect.y + rect.h);
+  let dx = cx - nx;
+  let dy = cy - ny;
+  const d2 = dx * dx + dy * dy;
+  if (d2 > r * r) return null;
+  if (d2 > 1e-12) {
+    const d = Math.sqrt(d2);
+    return { x: nx + (dx / d) * r, y: ny + (dy / d) * r };
+  }
+  // 圆心在矩形内部：沿最近的边推出
+  const left = cx - rect.x;
+  const right = rect.x + rect.w - cx;
+  const top = cy - rect.y;
+  const bottom = rect.y + rect.h - cy;
+  const m = Math.min(left, right, top, bottom);
+  if (m === left) return { x: rect.x - r, y: cy };
+  if (m === right) return { x: rect.x + rect.w + r, y: cy };
+  if (m === top) return { x: cx, y: rect.y - r };
+  return { x: cx, y: rect.y + rect.h + r };
+}
+
+// 线段 (x0,y0)->(x1,y1) 与矩形首次相交的参数 t∈[0,1]；不相交返回 Infinity
+export function segmentRectT(x0, y0, x1, y1, rect) {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  let tmin = 0;
+  let tmax = 1;
+  // X 轴
+  if (Math.abs(dx) < 1e-12) {
+    if (x0 < rect.x || x0 > rect.x + rect.w) return Infinity;
+  } else {
+    let t1 = (rect.x - x0) / dx;
+    let t2 = (rect.x + rect.w - x0) / dx;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return Infinity;
+  }
+  // Y 轴
+  if (Math.abs(dy) < 1e-12) {
+    if (y0 < rect.y || y0 > rect.y + rect.h) return Infinity;
+  } else {
+    let t1 = (rect.y - y0) / dy;
+    let t2 = (rect.y + rect.h - y0) / dy;
+    if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+    if (t1 > tmin) tmin = t1;
+    if (t2 < tmax) tmax = t2;
+    if (tmin > tmax) return Infinity;
+  }
+  return tmin;
+}
+
+// 射线 (ox,oy)+t*(dx,dy)（dx,dy 为单位向量）与所有实体矩形最近交点距离，超过 maxDist 返回 maxDist
+export function raycast(rects, ox, oy, dx, dy, maxDist) {
+  let best = maxDist;
+  const x1 = ox + dx * maxDist;
+  const y1 = oy + dy * maxDist;
+  for (let i = 0; i < rects.length; i++) {
+    const t = segmentRectT(ox, oy, x1, y1, rects[i]);
+    if (t < 1) {
+      const d = t * maxDist;
+      if (d < best) best = d;
+    }
+  }
+  return best;
+}
+
+// 两点之间是否无墙遮挡
+export function segmentClear(rects, x0, y0, x1, y1) {
+  for (let i = 0; i < rects.length; i++) {
+    if (segmentRectT(x0, y0, x1, y1, rects[i]) <= 1) return false;
+  }
+  return true;
+}
+
+// 射线与圆首次相交的距离（限制在 maxDist 内），不相交返回 Infinity
+export function segmentCircleDist(ox, oy, dx, dy, cx, cy, r, maxDist) {
+  const fx = ox - cx;
+  const fy = oy - cy;
+  const b = fx * dx + fy * dy;
+  const c = fx * fx + fy * fy - r * r;
+  if (c > 0 && b > 0) return Infinity; // 起点在圆外且朝远离方向
+  const disc = b * b - c;
+  if (disc < 0) return Infinity;
+  let t = -b - Math.sqrt(disc);
+  if (t < 0) t = 0;
+  if (t > maxDist) return Infinity;
+  return t;
+}
+
+// 线段 (x0,y0)->(x1,y1) 与线段 (ax,ay)->(bx,by) 是否相交（选用的掩体/探头检测，可选）
+export function pointInRect(px, py, rect) {
+  return px >= rect.x && px <= rect.x + rect.w && py >= rect.y && py <= rect.y + rect.h;
+}
