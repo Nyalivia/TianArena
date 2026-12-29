@@ -11,7 +11,7 @@ import { quantize8 } from './rnn.js';
 
 export class World {
   constructor(opts = {}) {
-    this.seed = opts.seed ?? 1;
+    this.seed = opts.seed != null ? opts.seed : 1;
     this.rng = mulberry32(this.seed);
     this.map = MAP;
     this.solid = SOLID;

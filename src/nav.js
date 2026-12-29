@@ -196,10 +196,10 @@ export class Nav {
   findCover(self, threat, maxR = 12, opts = {}) {
     let best = null;
     let bestScore = -Infinity;
-    const step = opts.step ?? 1.5;
+    const step = opts.step != null ? opts.step : 1.5;
     const nAng = 16;
-    const minR = opts.minR ?? 1.6;
-    const maxDistThreat = opts.maxDistThreat ?? Infinity;
+    const minR = opts.minR != null ? opts.minR : 1.6;
+    const maxDistThreat = opts.maxDistThreat != null ? opts.maxDistThreat : Infinity;
     for (let r = minR; r <= maxR; r += step) {
       for (let k = 0; k < nAng; k++) {
         const ang = (k / nAng) * Math.PI * 2 + r * 0.7;
@@ -222,8 +222,8 @@ export class Nav {
 
   // 从 threat 的"我方一侧"找接近点（距 threat 一定距离、被墙遮挡、可到达），用于搜索/交战时逼近
   findApproach(self, threat, opts = {}) {
-    const dMin = opts.dMin ?? 8;
-    const dMax = opts.dMax ?? 16;
+    const dMin = opts.dMin != null ? opts.dMin : 8;
+    const dMax = opts.dMax != null ? opts.dMax : 16;
     const base = Math.atan2(self.y - threat.y, self.x - threat.x);
     let best = null;
     let bestScore = -Infinity;

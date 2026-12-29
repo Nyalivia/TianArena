@@ -2,9 +2,13 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.nyalivia.arenarnn"
     android:versionCode="1"
-    android:versionName="0.1.0">
+    android:versionName="0.1.1">
 
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="36" />
+
+    <!-- 虚拟域是 https://appassets.local（由 shouldInterceptRequest 从 assets 提供，不走网络）；
+         保留 INTERNET 是 WebView 对 https scheme 的常规要求，避免个别 ROM 在加载时直接报错 -->
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:label="田字格竞技场"
