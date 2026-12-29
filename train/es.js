@@ -132,6 +132,7 @@ async function main() {
             opponent: s === 0 ? { kind: 'bot' } : { kind: 'rnn', model: { spec, weights: Array.from(theta[other]) } },
             seeds: [seeds[s] + gen],
             seconds: args.seconds,
+            startRound: (gen + s) % 3,
           });
         }
       }

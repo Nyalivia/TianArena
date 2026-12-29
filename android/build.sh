@@ -30,10 +30,15 @@ echo "[3/7] aapt2 compile res"
 "$BT/aapt2" compile --dir "$ROOT/res" -o "$OUT/res.zip"
 
 echo "[4/7] aapt2 link"
+# 版本号自动跟权重走：versionName = 1.0.<构建时间>-<模型指纹>，versionCode = 当前时间（分钟，单调递增）
+MODEL_HASH="$(cat "$APP/models/red.json" "$APP/models/blue.json" | sha1sum | cut -c1-6)"
+BUILD_STAMP="$(date +%y%m%d%H%M)"
+VNAME="1.0.${BUILD_STAMP}-${MODEL_HASH}"
+VCODE=$(( $(date +%s) / 60 ))
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
   --manifest "$ROOT/AndroidManifest.xml" -A "$OUT/assets" \
   --min-sdk-version 26 --target-sdk-version 36 \
-  --version-code 2 --version-name 0.1.2 "$OUT/res.zip"
+  --version-code "$VCODE" --version-name "$VNAME" "$OUT/res.zip"
 
 echo "[5/7] javac + d8"
 "$JDK_JAVAC" -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" \
@@ -50,4 +55,5 @@ echo "[6/7] zipalign + apksigner"
 echo "[7/7] 校验"
 "$BT/apksigner" verify "$APK" && echo "签名 OK"
 "$BT/aapt2" dump badging "$APK" | grep -E "^(package|application-label|launchable-activity|sdkVersion|targetSdkVersion)" || true
+echo "APK 版本: $VNAME  (versionCode $VCODE, 模型指纹 $MODEL_HASH)"
 ls -la "$APK"

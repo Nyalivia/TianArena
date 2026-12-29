@@ -63,9 +63,13 @@ function renderModelInfo() {
   const parts = [`Elman-RNN ${shape}（${params} 参数）`];
   if (m.iters) parts.push(`BC ${m.iters} 迭代`);
   if (m.esGens) parts.push(`ES ${m.esGens} 代`);
-  if (m.esSteps) parts.push(`${m.esSteps} 步`);
+  if (m.versus) parts.push(`阶段式对抗 ${m.versus} 轮`);
   menuInfo.textContent = `模型：${parts.join(' · ')}`;
-  setInfo.textContent = `红方模型：${parts.join(' · ')}\n蓝方模型：${parts.join(' · ')}（红蓝各自独立训练：${b.meta && b.meta.hidden ? 'hidden ' + b.meta.hidden : shape}）\n观测 92 维（视野/情报/声音/受击方位/墙体测距/队友/比分时间/瞄准误差/分路目标）→ 动作 5 维（转向、前后、侧移、开火、换弹）`;
+  const bm = (b.meta || {});
+  const bparts = [`Elman-RNN ${shape}（${bm.params || b.weights.length} 参数）`];
+  if (bm.iters) bparts.push(`BC ${bm.iters} 迭代`);
+  if (bm.versus) bparts.push(`阶段式对抗 ${bm.versus} 轮`);
+  setInfo.textContent = `红方模型：${parts.join(' · ')}\n蓝方模型：${bparts.join(' · ')}\n观测 108 维（视野/情报/声音/受击方位/墙体测距远+近/队友/比分时间/瞄准误差/分路目标/被挡/导航路点/到点/摆头时钟/peek 辅助）→ 动作 5 维（转向、前后、侧移、开火、换弹）`;
 }
 
 // ---------------- 设置页 ----------------

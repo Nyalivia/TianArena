@@ -111,7 +111,9 @@ async function main() {
   };
 
   async function winRate(attacker) {
-    const res = await evalPool.run([{ id: 1, spec, red: Array.from(theta.red), blue: Array.from(theta.blue), seeds: evalSeeds, maxSeconds: args.evalMaxSeconds }]);
+    // 评估也要覆盖换边后的第 2/3 局：seeds 与 startRounds 一一对应
+    const startRounds = evalSeeds.map((_, i) => i % 3);
+    const res = await evalPool.run([{ id: 1, spec, red: Array.from(theta.red), blue: Array.from(theta.blue), seeds: evalSeeds, startRounds, maxSeconds: args.evalMaxSeconds }]);
     let w = 0, k = 0, kd = 0;
     for (const r of res[0].results) {
       k += r.red; kd += r.blue;
@@ -151,7 +153,7 @@ async function main() {
               tasks.push({
                 id: c * 100 + s, team: attacker, spec, weights: w,
                 opponent: s === 0 ? { kind: 'bot' } : { kind: 'rnn', model: { spec, weights: Array.from(theta[defender]) } },
-                seeds: [esSeeds[s] + gen * 7 + round * 131], seconds: args.seconds,
+                seeds: [esSeeds[s] + gen * 7 + round * 131], seconds: args.seconds, startRound: (gen + s + round) % 3,
               });
             }
           }

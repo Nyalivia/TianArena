@@ -4,9 +4,9 @@ import { MAP, SOLID } from './map.js';
 import { raycast } from './geom.js';
 
 const RECT_STYLE = {
-  wall: { fill: '#1b2230', stroke: '#2a3547' },
-  container: { fill: '#26303f', stroke: '#3c4c63' },
-  crate: { fill: '#334055', stroke: '#4a5b75' },
+  wall: { fill: '#b7c2d0', stroke: '#98a7b9' },
+  container: { fill: '#ccd6e2', stroke: '#9fb0c5' },
+  crate: { fill: '#dbe3ec', stroke: '#aebccd' },
 };
 
 export class Renderer {
@@ -89,7 +89,7 @@ export class Renderer {
     const s = this.scale;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     // 背景
-    ctx.fillStyle = '#0c1017';
+    ctx.fillStyle = '#e7ecf3';
     ctx.fillRect(0, 0, this.cssW, this.cssH);
 
     ctx.save();
@@ -97,10 +97,10 @@ export class Renderer {
     ctx.scale(s, s);
 
     // 码头地面
-    ctx.fillStyle = '#121a24';
+    ctx.fillStyle = '#eff3f8';
     ctx.fillRect(0, 0, MAP.width, MAP.height);
     // 地面网格
-    ctx.strokeStyle = 'rgba(120, 160, 210, 0.06)';
+    ctx.strokeStyle = 'rgba(60, 90, 130, 0.09)';
     ctx.lineWidth = 0.08;
     ctx.beginPath();
     for (let x = 0; x <= MAP.width; x += 4) { ctx.moveTo(x, 0); ctx.lineTo(x, MAP.height); }
@@ -131,12 +131,12 @@ export class Renderer {
       ctx.strokeRect(r.x + 0.09, r.y + 0.09, r.w - 0.18, r.h - 0.18);
       if (r.kind === 'container') {
         // 集装箱纹理
-        ctx.strokeStyle = 'rgba(0,0,0,0.25)';
+        ctx.strokeStyle = 'rgba(40,60,90,0.16)';
         ctx.lineWidth = 0.12;
         ctx.beginPath();
         for (let x = r.x + 2; x < r.x + r.w - 1; x += 2) { ctx.moveTo(x, r.y + 0.5); ctx.lineTo(x, r.y + r.h - 0.5); }
         ctx.stroke();
-        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        ctx.strokeStyle = 'rgba(255,255,255,0.55)';
         ctx.strokeRect(r.x + 0.8, r.y + 0.8, r.w - 1.6, r.h - 1.6);
       }
     }
@@ -148,8 +148,8 @@ export class Renderer {
       const NRAY = 28;
       for (const a of world.agents) {
         const col = TEAMS[a.team].color;
-        ctx.fillStyle = hexA(col, 0.06);
-        ctx.strokeStyle = hexA(col, 0.14);
+        ctx.fillStyle = hexA(col, 0.09);
+        ctx.strokeStyle = hexA(col, 0.22);
         ctx.lineWidth = 0.07;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
@@ -191,7 +191,7 @@ export class Renderer {
           if (alpha <= 0.03) continue;
           const sz = 1.1;
           ctx.strokeStyle = hexA(col, alpha);
-          ctx.lineWidth = 0.18;
+          ctx.lineWidth = 0.22;
           ctx.beginPath();
           ctx.moveTo(rec.x, rec.y - sz);
           ctx.lineTo(rec.x + sz, rec.y);
@@ -284,8 +284,8 @@ export class Renderer {
         const w = 3.2;
         const x = a.x - w / 2;
         const y = a.y - 2.4;
-        ctx.fillStyle = 'rgba(0,0,0,0.55)';
-        ctx.fillRect(x - 0.1, y - 0.1, w + 0.2, 0.72);
+        ctx.fillStyle = 'rgba(255,255,255,0.85)';
+        ctx.fillRect(x - 0.15, y - 0.15, w + 0.3, 0.82);
         ctx.fillStyle = hpK > 0.5 ? '#5ddc7a' : hpK > 0.25 ? '#ffc94a' : '#ff5757';
         ctx.fillRect(x, y, w * hpK, 0.52);
       }

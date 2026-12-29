@@ -41,6 +41,7 @@ adb install -r android/build/arena-rnn-debug.apk
 ```
 
 - 仍是零依赖、不用 Gradle：`android/build.sh` 用 `aapt2 + javac + d8 + zipalign + apksigner` 直接出包（环境：`ANDROID_HOME` 指向 Android SDK，debug keystore 用 `$ANDROID_HOME/debug.keystore`）。
+- **版本号自动跟权重走**：`versionName = 1.0.<构建时间YYMMDDHHMM>-<models 指纹 sha1 前 6 位>`、`versionCode = 当前分钟数`（单调递增）——只要 `models/*.json` 变了，重新打包的 APK 版本号就一定不同，方便反馈时对版本。
 - `android/src/.../MainActivity.java`：WebView 壳，`assets/www/` 里打进 `index.html / styles.css / src/*.js / models/*.json`；
   因为 `file://` 下 ES Modules 与 `fetch(models/*.json)` 都会被拦，所以用 `shouldInterceptRequest` 把 `https://appassets.local/...` 映射到 `assets/www/...` 同源提供；
   横屏（sensorLandscape）、沉浸全屏、常亮、DOM storage（设置持久化）、控制台日志打进 logcat（tag `ArenaWeb`）、页面里的「退出游戏」通过 `window.Android.exit()` 关闭 Activity。

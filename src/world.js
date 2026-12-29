@@ -18,6 +18,7 @@ export class World {
     this.nav = opts.nav || new Nav(MAP, CFG.agent.radius + 0.05);
     this.brainFactories = opts.brains; // { red: (world, teamKey, idx) => brain, blue: ... }
     this.trackReward = !!opts.trackReward;
+    this.startRoundIndex = opts.startRound || 0; // 直接从第 N 局开始（用于训练时覆盖换边后的分布）
     this.events = [];
     this.time = 0;
     this.setupTeams();
@@ -72,7 +73,7 @@ export class World {
           wantFire: false,
           moveNoiseT: 0,
           stats: { kills: 0, deaths: 0, shots: 0, hits: 0, dmg: 0, reloads: 0, friendlyKills: 0 },
-          rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0, blockedTicks: 0, obliviousTicks: 0 },
+          rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0, blockedTicks: 0, obliviousTicks: 0, aimNoFireTicks: 0, openingHouseTicks: 0, reloadTicks: 0, reloadExposedTicks: 0 },
           featBuf: new Float32Array(CFG.rnn.inputDim),
           brain: null,
         };
@@ -99,7 +100,12 @@ export class World {
     this.timeLeft = CFG.rules.roundTime;
     this.teams.red.side = 'left';
     this.teams.blue.side = 'right';
+    this.killLog = [];
     this.startRound();
+    for (let k = 0; k < this.startRoundIndex; k++) {
+      this.roundIndex++;
+      this.startRound();
+    }
   }
 
   startRound() {
@@ -109,6 +115,7 @@ export class World {
     this.timeLeft = CFG.rules.roundTime;
     this.phase = 'playing';
     this.breakT = 0;
+    this.roundStartTime = this.time;
     for (const t of [this.teams.red, this.teams.blue]) t.intel.clear();
     for (const a of this.agents) this.respawn(a);
     this.emit({
@@ -390,6 +397,10 @@ export class World {
         killEvent.friendly = true;
       }
     }
+    // 击杀时间线（训练奖励用：首杀 / 击杀间隔）
+    if (killer && killer !== victim && killer.team !== victim.team) {
+      this.killLog.push({ t: this.time, team: killer.team, round: this.roundIndex });
+    }
     killEvent.redScore = this.teams.red.roundScore;
     killEvent.blueScore = this.teams.blue.roundScore;
     this.emit(killEvent);
@@ -509,6 +520,23 @@ export class World {
         for (const e of this.agents) {
           if (e.team !== a.team && Math.hypot(e.x - a.x, e.y - a.y) < 10) { rw.obliviousTicks++; break; }
         }
+      }
+      // 瞄着人不开火：看得见敌人 + 已经对准(<8°) + 有弹 + 没在换弹，却 0.4s 没扣扳机
+      if (a.visible.length > 0 && !a.gun.reloading && a.gun.mag + a.gun.chamber > 0 && this.time - a.lastFiredAt > 0.4) {
+        for (const e of a.visible) {
+          const ang = Math.atan2(e.y - a.y, e.x - a.x);
+          if (Math.abs(wrapAngle(ang - a.angle)) < 8 * DEG) { rw.aimNoFireTicks++; break; }
+        }
+      }
+      // 开局不冲：每局前 6 秒仍窝在出生点 12 单位内
+      if (this.time - this.roundStartTime < 6) {
+        const sp = this.spawnPoint(a);
+        if (Math.hypot(a.x - sp.x, a.y - sp.y) < 12) rw.openingHouseTicks++;
+      }
+      // 换弹时暴露在敌人视野里
+      if (a.gun.reloading) {
+        rw.reloadTicks++;
+        if (this._seenByEnemy(a)) rw.reloadExposedTicks++;
       }
       if (this.time - a.lastFiredAt < 3.0) rw.fireTicks++;
       // 掩体利用：附近 2.5 内有墙 + 没有被任何敌人直接看到 + 最近 3 秒开过火或被打过

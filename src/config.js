@@ -3,7 +3,7 @@ export const CFG = {
   tickRate: 60, // 仿真 tick 频率
   agent: {
     radius: 0.9, // 碰撞半径
-    speed: 6.2, // 移动速度（单位/秒），无惯性
+    speed: 6.8, // 移动速度（单位/秒），无惯性
     maxTurnRate: 900, // 转向速度（度/秒），"转向不受限制" 的工程实现（可调）
     visionRange: 28, // 视野距离
     visionHalfAngle: 60, // 视野半角（度）→ 前方 120°
@@ -43,8 +43,8 @@ export const CFG = {
 
 // 阵营定义：颜色/武器/血量随阵营走，换边只换左右出生侧
 export const TEAMS = {
-  red: { key: 'red', name: '红方', short: '红', color: '#ff5a4d', dark: '#5a1712', weapon: 'AKS74U', hp: 120, noiseMul: 1.5 },
-  blue: { key: 'blue', name: '蓝方', short: '蓝', color: '#4aa8ff', dark: '#123a63', weapon: 'M4A1', hp: 100, noiseMul: 1.0 },
+  red: { key: 'red', name: '红方', short: '红', color: '#e0453a', dark: '#5a1712', weapon: 'AKS74U', hp: 120, noiseMul: 1.5 },
+  blue: { key: 'blue', name: '蓝方', short: '蓝', color: '#2f7fe0', dark: '#123a63', weapon: 'M4A1', hp: 100, noiseMul: 1.0 },
 };
 
 export const LETTERS = ['A', 'B', 'C', 'D', 'E'];

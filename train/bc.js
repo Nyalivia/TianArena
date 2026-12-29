@@ -102,7 +102,7 @@ class RecordBrain {
   }
 }
 
-function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weights, spec, rng, turnGain = 1, dummyTeam = null }) {
+function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weights, spec, rng, turnGain = 1, dummyTeam = null, startRound = 0 }) {
   const maxT = Math.ceil(seconds * CFG.tickRate) + 20;
   const store = { t: 0, tick: 0, feat: {}, tgt: {} };
   for (let id = 0; id < 10; id++) {
@@ -124,7 +124,7 @@ function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weig
       brains[team].push(new RecordBrain(teacher, policy, id, store, maxT, blendP, rng, noiseP, turnGain));
     }
   }
-  const w = new World({ seed, brains });
+  const w = new World({ seed, brains, startRound: startRound || 0 });
   const dt = 1 / CFG.tickRate;
   let ticks = 0;
   while (ticks < maxT && w.phase !== 'ended') {
@@ -383,6 +383,7 @@ async function main() {
       rng,
       turnGain: args.turnGain,
       dummyTeam,
+      startRound: Math.floor(rng() * 3),   // 覆盖第 1/2/3 局（换边后的观测分布）
     });
     const T = ep.T;
     if (T < W + L + 5) { console.log('episode too short, skip'); continue; }
