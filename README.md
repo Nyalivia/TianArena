@@ -45,7 +45,8 @@ adb install -r android/build/arena-rnn-debug.apk
 - `android/src/.../MainActivity.java`：WebView 壳，`assets/www/` 里打进 `index.html / styles.css / src/*.js / models/*.json`；
   因为 `file://` 下 ES Modules 与 `fetch(models/*.json)` 都会被拦，所以用 `shouldInterceptRequest` 把 `https://appassets.local/...` 映射到 `assets/www/...` 同源提供；
   横屏（sensorLandscape）、沉浸全屏、常亮、DOM storage（设置持久化）、控制台日志打进 logcat（tag `ArenaWeb`）、页面里的「退出游戏」通过 `window.Android.exit()` 关闭 Activity。
-- **产物不入库**：`.gitignore` 忽略 `android/build/`、`android/res/`（图标按脚本生成）、`*.apk`；入库的只有 `android/AndroidManifest.xml`、`MainActivity.java`、`build.sh`、`tools/make_icon.py`。
+- **入库 / 不入库**：源码、`build.sh`、清单、图标（`android/res/`）入库；`android/build/`、`*.apk`、`*.idsig` 忽略不入库。
+  详细的套壳说明、版本号规则、崩溃诊断与验收步骤见 [android/README.md](android/README.md)。
 
 ---
 

@@ -2,8 +2,7 @@ node_modules/
 train/data/
 *.log
 .DS_Store
-# Android 打包产物（不进仓库；源码与流程脚本入库）
+# Android：源码/打包脚本/图标入库；只忽略构建中间产物与 APK
 android/build/
-android/res/
 *.apk
 *.idsig

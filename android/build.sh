@@ -1,6 +1,15 @@
 #!/usr/bin/env bash
 # 把 H5 观战页打进 Android WebView APK（不依赖 Gradle：aapt2 + javac + d8 + zipalign + apksigner）
-# 用法：bash android/build.sh   →  android/build/arena-rnn-debug.apk（debug 签名，产物不入库）
+#
+# 用法：  bash android/build.sh        （或仓库根目录 npm run apk）
+# 产物：  android/build/arena-rnn-debug.apk（debug 签名，*.apk 与 build/ 不入库）
+# 版本：  versionName = 1.0.<构建时间YYMMDDHHMM>-<models 指纹 sha1 前 6 位>
+#         versionCode = 当前分钟数（单调递增）
+#         版本号写在临时 manifest 里（aapt2 link 的 --version-code 会被 manifest 覆盖）
+# 依赖：  ANDROID_HOME（默认 /workspace/android-sdk）下的
+#           build-tools/36.1.0（aapt2 / d8 / zipalign / apksigner）、platforms/android-36/android.jar、debug.keystore
+#           JDK（JAVAC 可覆盖，默认 /usr/lib/jvm/java-17-openjdk-arm64/bin/javac，不存在则用 PATH 里的 javac）
+#         图标已随仓库提交（android/res/mipmap-*/ic_launcher.png）；只有删掉时才需要 PIL 重新生成（tools/make_icon.py）
 set -euo pipefail
 SDK="${ANDROID_HOME:-/workspace/android-sdk}"
 BT="$SDK/build-tools/36.1.0"
@@ -20,8 +29,9 @@ cp "$APP/index.html" "$APP/styles.css" "$OUT/assets/www/"
 cp "$APP"/src/*.js "$OUT/assets/www/src/"
 cp "$APP/models/red.json" "$APP/models/blue.json" "$OUT/assets/www/models/"
 
-echo "[2/7] 生成图标"
+echo "[2/7] 图标"
 if [ ! -f "$ROOT/res/mipmap-xxxhdpi/ic_launcher.png" ]; then
+  echo "      仓库里没有图标，尝试用 tools/make_icon.py 生成（需要 Pillow）"
   PY="/workspace/venv/bin/python"; [ -x "$PY" ] || PY="python3"
   "$PY" "$ROOT/tools/make_icon.py" "$ROOT/res"
 fi
