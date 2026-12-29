@@ -11,6 +11,7 @@
     "sim": "node tools/sim-cli.js",
     "train:bc": "node train/bc.js",
     "train:es": "node train/es.js",
+    "train:versus": "node train/versus.js",
     "eval": "node train/eval.js",
     "apk": "bash android/build.sh"
   }
