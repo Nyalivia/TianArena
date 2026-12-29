@@ -1,0 +1,4 @@
+node_modules/
+train/data/
+*.log
+.DS_Store

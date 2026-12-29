@@ -1,0 +1,15 @@
+{
+  "name": "arena-rnn",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "田字格竞技场 5v5 观战：AKS-74U vs M4A1，RNN 训练 AI（H5 + JS）",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test tests/",
+    "sim": "node tools/sim-cli.js",
+    "train:bc": "node train/bc.js",
+    "train:es": "node train/es.js",
+    "eval": "node train/eval.js"
+  }
+}
