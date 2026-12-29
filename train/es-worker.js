@@ -4,7 +4,7 @@ import { World } from '../src/world.js';
 import { CFG } from '../src/config.js';
 import { brainFactories } from '../src/engines.js';
 
-// 适应度：击杀给 +1、死亡只扣 0.7 → "对枪换人"优于"躲着不动（0 分）"，避免 ES 塌缩成消极龟缩
+// 适应度：击杀给 +1、死亡只扣 0.35 → "打得出击杀"严格优于"躲着不动（0 分）"，避免 ES 塌缩成消极龟缩
 // + 伤害差、掩体利用（被墙遮挡且近期交过火）、静止惩罚
 function episodeFitness(world, team) {
   const other = team === 'red' ? 'blue' : 'red';
@@ -18,7 +18,7 @@ function episodeFitness(world, team) {
     n += a.rw.totalTicks;
   }
   const nn = Math.max(1, n);
-  return 1.0 * kills - 0.7 * deaths + 0.3 * (dmgDiff / 100) + 0.5 * (cover / nn) - 0.15 * (idle / nn);
+  return 1.0 * kills - 0.35 * deaths + 0.35 * (dmgDiff / 100) + 0.5 * (cover / nn) - 0.15 * (idle / nn);
 }
 
 parentPort.on('message', (task) => {

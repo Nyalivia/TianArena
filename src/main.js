@@ -135,12 +135,13 @@ function buildPanels() {
        </div>` +
       LETTERS.map((L, i) => `
         <div class="card" data-idx="${i}" style="--tc:${def.color}">
-          <div class="card-top">
+          <div class="c-row1">
             <span class="badge">${L}</span><span class="cname">${def.short}${L}</span>
-            <span class="cstatus">待命</span><span class="ckd">K 0 · D 0</span>
+            <span class="cstatus">待命</span>
+            <span class="mag">30+1</span><span class="ckd">K 0 · D 0</span>
           </div>
           <div class="hp"><i></i><b></b></div>
-          <div class="ammo"><span class="mag">30+1</span><span class="rl"><i></i></span><span class="acc">命中 —</span></div>
+          <div class="c-row2"><span class="rl"><i></i></span><span class="acc">命中 —</span></div>
         </div>`).join('');
     app.heads[key] = { ks: el.querySelector('.pks'), side: el.querySelector('.pside') };
     el.querySelectorAll('.card').forEach((c) => {
@@ -367,14 +368,28 @@ async function init() {
     models = null;
   }
   renderModelInfo();
-  // 调试/截图用：?autostart=1&speed=2&ai=bot
+  // 调试/截图用：?autostart=1&speed=2&ai=bot&ff=25&cones=1
   const q = new URLSearchParams(location.search);
   if (q.get('ai')) { settings.ai = q.get('ai'); syncSettingsUI(); }
   if (q.get('speed')) { setSpeed(parseInt(q.get('speed'), 10) || 1); }
   if (q.get('cones')) settings.cones = true;
   if (q.get('sound')) settings.sound = true;
+  if (q.get('intel')) settings.intel = true;
   requestAnimationFrame(frame);
-  if (q.get('autostart')) startGame();
+  if (q.get('screen') === 'settings') { syncSettingsUI(); showScreen('settings'); }
+  if (q.get('screen') === 'exit') showScreen('exit');
+  if (q.get('autostart')) {
+    startGame();
+    const ff = parseFloat(q.get('ff') || '0');
+    if (ff > 0) {
+      // 快进若干秒（截图/调试用，跳过后面的渲染帧）
+      const stepDt = 1 / CFG.tickRate;
+      const n = Math.round(ff * CFG.tickRate);
+      for (let i = 0; i < n && app.world && app.world.phase !== 'ended'; i++) app.world.step(stepDt);
+      if (app.world) app.world.drainEvents();
+      app.acc = 0;
+    }
+  }
 }
 
 init();

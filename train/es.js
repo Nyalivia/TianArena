@@ -9,7 +9,7 @@ import { serializeModel, paramCount } from '../src/rnn.js';
 import { mulberry32, gauss } from '../src/rng.js';
 
 function parseArgs(argv) {
-  const a = { gens: 100, pop: 16, sigma: 0.04, lr: 0.01, seconds: 22, seedN: 2, workers: Math.max(1, Math.min(8, os.cpus().length)), init: 'models', out: 'models', seed: 777, evalEvery: 0, lrDecay: 0.6, log: null };
+  const a = { gens: 100, pop: 16, sigma: 0.04, lr: 0.01, seconds: 22, seedN: 2, workers: Math.max(1, Math.min(8, os.cpus().length)), init: 'models', out: 'models', seed: 777, evalEvery: 0, lrDecay: 0.6, log: null, ckptEvery: 0 };
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i];
     const v = argv[i + 1];
@@ -23,6 +23,7 @@ function parseArgs(argv) {
     else if (k === '--init') { a.init = v; i++; }
     else if (k === '--out') { a.out = v; i++; }
     else if (k === '--seed') { a.seed = parseInt(v, 10); i++; }
+    else if (k === '--ckptEvery') { a.ckptEvery = parseInt(v, 10); i++; }
   }
   return a;
 }
@@ -164,8 +165,16 @@ async function main() {
     if ((gen + 1) % 10 === 0 || gen === args.gens - 1) {
       const mk = (t) => ({ ...meta[t], stage: 'es', esGens: (meta[t].esGens || 0) + 1, esSteps: gensDone, updatedAt: new Date().toISOString() });
       fs.mkdirSync(args.out, { recursive: true });
-      fs.writeFileSync(path.join(args.out, 'red.json'), JSON.stringify(serializeModel({ spec, p: theta.red, nParams: nP }, mk('red'))));
-      fs.writeFileSync(path.join(args.out, 'blue.json'), JSON.stringify(serializeModel({ spec, p: theta.blue, nParams: nP }, mk('blue'))));
+      const redJsonOut = JSON.stringify(serializeModel({ spec, p: theta.red, nParams: nP }, mk('red')));
+      const blueJsonOut = JSON.stringify(serializeModel({ spec, p: theta.blue, nParams: nP }, mk('blue')));
+      fs.writeFileSync(path.join(args.out, 'red.json'), redJsonOut);
+      fs.writeFileSync(path.join(args.out, 'blue.json'), blueJsonOut);
+      if (args.ckptEvery > 0 && (gen + 1) % args.ckptEvery === 0) {
+        const d = path.join(args.out, 'steps', 'step-' + (gen + 1));
+        fs.mkdirSync(d, { recursive: true });
+        fs.writeFileSync(path.join(d, 'red.json'), redJsonOut);
+        fs.writeFileSync(path.join(d, 'blue.json'), blueJsonOut);
+      }
     }
   }
   pool.close();
