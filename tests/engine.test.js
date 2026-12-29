@@ -322,7 +322,7 @@ test('观测向量 84 维且数值有限、范围合理', () => {
   const a = w.teams.red.agents[0];
   const feat = buildFeatures(a, w);
   assert.equal(feat.length, INPUT_DIM);
-  assert.equal(INPUT_DIM, 84);
+  assert.equal(INPUT_DIM, 92);
   for (let i = 0; i < feat.length; i++) {
     assert.ok(Number.isFinite(feat[i]), 'finite @' + i);
     assert.ok(Math.abs(feat[i]) <= 1.0001, 'range @' + i + ' = ' + feat[i]);
@@ -330,7 +330,7 @@ test('观测向量 84 维且数值有限、范围合理', () => {
 });
 
 test('RNN：参数个数、前向输出范围、八方向量化', () => {
-  assert.equal(paramCount(DEFAULT_SPEC), 84 * 32 + 32 * 32 + 32 + 5 * 32 + 5);
+  assert.equal(paramCount(DEFAULT_SPEC), 92 * 32 + 32 * 32 + 32 + 5 * 32 + 5);
   const rng = mulberry32(7);
   const net = new Rnn(DEFAULT_SPEC, randomWeights(DEFAULT_SPEC, rng));
   const x = new Float32Array(INPUT_DIM);

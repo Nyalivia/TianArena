@@ -1,4 +1,4 @@
-// 观测向量（84 维）。全部在"朝向坐标系"内：x 轴 = 前方，y 轴 = 右方。
+// 观测向量（92 维）。全部在"朝向坐标系"内：x 轴 = 前方，y 轴 = 右方。
 // 布局见 docs/PLAN.md §5.2
 import { CFG } from './config.js';
 import { DEG, clamp, wrapAngle, raycast } from './geom.js';
@@ -42,6 +42,7 @@ export function buildFeatures(a, w, out) {
 
   // ---- 视野中的敌人（19..30，3 个槽，按距离取最近的）----
   const vis = a.visible;
+  let nearDx = 0, nearDy = 0, nearDist = -1;
   const visN = Math.min(3, vis.length);
   const used = a._visUsed || (a._visUsed = [false, false, false, false, false]);
   used.fill(false);
@@ -65,7 +66,24 @@ export function buildFeatures(a, w, out) {
     f[o + 1] = clamp((dx * fx + dy * fy) / A.visionRange, -1, 1);
     f[o + 2] = clamp((dx * rx + dy * ry) / A.visionRange, -1, 1);
     f[o + 3] = clamp(bd / A.visionRange, 0, 1);
+    if (s === 0) { nearDx = dx; nearDy = dy; nearDist = bd; }
   }
+  // ---- 瞄准辅助特征（83..85）：最近可见敌人的瞄准误差 sin/cos、距离 ----
+  if (nearDist > 0) {
+    const aimErr = wrapAngle(Math.atan2(nearDy, nearDx) - a.angle);
+    f[83] = Math.sin(aimErr);
+    f[84] = Math.cos(aimErr);
+    f[85] = clamp(nearDist / A.visionRange, 0, 1);
+  }
+
+  // ---- 分路目标指令（86..88）：模式给定的本路推进点方位（"长官给的方向"），及距离 ----
+  const obj = w.map.objectives[team.side][a.idx];
+  const odx = obj.x - a.x;
+  const ody = obj.y - a.y;
+  const objErr = wrapAngle(Math.atan2(ody, odx) - a.angle);
+  f[86] = Math.sin(objErr);
+  f[87] = Math.cos(objErr);
+  f[88] = clamp(Math.hypot(odx, ody) / 60, 0, 1);
 
   // ---- 队伍共享情报（31..40，2 个槽，不含当前可见的，按新鲜度）----
   let n = 0;

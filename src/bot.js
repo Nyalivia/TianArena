@@ -133,19 +133,18 @@ export class BotBrain {
     // ---- 换弹决策 ----
     if (target) this.noTargetT = 0;
     else this.noTargetT += dt;
-    if (!reloading) {
-      if (ammo <= 0) reload = true;
-      else if (ammo <= 8 && (!target || tDist > 14)) reload = true;
-      // 战斗间隙（一段时间没看到人）主动补弹：非空仓 → 战术换弹，回到 31 发
-      else if (!target && this.noTargetT > 0.7 && ammo < 18) reload = true;
-    }
+    // 注意：换弹期间也保持 reload=true（给行为克隆更密集的"该换弹"标签；tryReload 对重复请求是幂等的）
+    if (ammo <= 0) reload = true;
+    else if (ammo <= 12 && (!target || tDist > 14)) reload = true;
+    // 战斗间隙主动补弹：非空仓 → 战术换弹，回到 31 发
+    else if (!target && this.noTargetT > 0.35 && ammo < 24) reload = true;
 
     if (target) {
       // ========== 交火 ==========
       this.peeking = false;
       desiredAngle = Math.atan2(target.y - a.y, target.x - a.x);
       const aimErr = Math.abs(wrapAngle(desiredAngle - a.angle));
-      const tolDeg = (def.spread.baseDeg + gun.bloom) * 1.4 + (tDist < 9 ? 3.0 : 2.0);
+      const tolDeg = (def.spread.baseDeg + gun.bloom) * 0.6 + 0.8 + (tDist < 8 ? 1.5 : 0);
       if (!reloading && aimErr < tolDeg * DEG && tDist <= def.range * 0.92 && ammo > 0) fire = true;
 
       if (hpFrac < 0.45 || reloading) {

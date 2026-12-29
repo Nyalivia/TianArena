@@ -8,9 +8,9 @@ function makeBrain(spec, world, team, idx) {
   if (spec.rnnModel) {
     const model = spec.rnnModel;
     // 每个角色独立一份网络（独立隐状态）
-    return new RnnBrain(new Rnn(model.spec, model.p));
+    return new RnnBrain(new Rnn(model.spec, model.p), spec.head);
   }
-  if (spec.rnn) return new RnnBrain(new Rnn(spec.rnn.spec, spec.rnn.weights));
+  if (spec.rnn) return new RnnBrain(new Rnn(spec.rnn.spec, spec.rnn.weights), spec.rnn.head);
   throw new Error('未知的引擎描述: ' + JSON.stringify(spec));
 }
 

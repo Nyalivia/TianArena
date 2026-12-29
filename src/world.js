@@ -81,7 +81,9 @@ export class World {
     // 脑子：每个角色一个独立实例（RNN 各自维护隐状态）
     for (const a of this.agents) {
       const f = this.brainFactories[a.team];
-      a.brain = f ? f(this, a.team, a.idx) : null;
+      if (typeof f === 'function') a.brain = f(this, a.team, a.idx);
+      else if (Array.isArray(f)) a.brain = f[a.idx];
+      else a.brain = null;
     }
   }
 

@@ -78,11 +78,12 @@ export function randomWeights(spec, rng) {
   return w;
 }
 
-export function serializeModel(rnn, meta) {
+export function serializeModel(rnn, meta, head) {
   return {
     format: 'arena-rnn/v1',
     architecture: 'elman-rnn',
     spec: rnn.spec,
+    head: { fire: head && head.fire != null ? head.fire : 0.5, reload: head && head.reload != null ? head.reload : 0.5 },
     meta: meta || {},
     weights: Array.from(rnn.p, (v) => Math.round(v * 1e5) / 1e5),
   };
@@ -92,14 +93,16 @@ export function deserializeModel(json) {
   return new Rnn(json.spec, json.weights);
 }
 
-// 由网络输出解码动作
-export function decodeAction(act) {
+// 由网络输出解码动作；head 为逐输出阈值（在校准集上按 F1 标定）
+export function decodeAction(act, head) {
+  const tf = head && head.fire != null ? head.fire : 0.5;
+  const tr = head && head.reload != null ? head.reload : 0.5;
   return {
     turn: act[0],
     fwd: act[1],
     strafe: act[2],
-    fire: act[3] > 0.5,
-    reload: act[4] > 0.5,
+    fire: act[3] > tf,
+    reload: act[4] > tr,
     raw: act,
   };
 }
@@ -117,17 +120,24 @@ export function quantize8(fwd, strafe, deadzone = 0.3) {
 
 // 观察者模式：把模型包成"脑子"
 export class RnnBrain {
-  constructor(model) {
+  constructor(model, head) {
     this.kind = 'rnn';
     this.model = model; // Rnn
+    this.head = { fire: head && head.fire != null ? head.fire : 0.5, reload: head && head.reload != null ? head.reload : 0.5 };
     this.actCount = 0;
   }
   reset() {
     this.model.reset();
   }
-  act(feat) {
+  act(feat, ctx) {
     const y = this.model.forward(feat);
     this.actCount++;
-    return decodeAction(y);
+    const a = decodeAction(y, this.head);
+    // 固定安全反射：枪内 0 发时必换弹（"随时换弹"的兜底；战术换弹时机由 RNN 自己学）
+    if (ctx && ctx.agent) {
+      const g = ctx.agent.gun;
+      if (g.mag + g.chamber === 0) a.reload = true;
+    }
+    return a;
   }
 }
