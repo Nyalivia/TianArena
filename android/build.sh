@@ -35,10 +35,11 @@ MODEL_HASH="$(cat "$APP/models/red.json" "$APP/models/blue.json" | sha1sum | cut
 BUILD_STAMP="$(date +%y%m%d%H%M)"
 VNAME="1.0.${BUILD_STAMP}-${MODEL_HASH}"
 VCODE=$(( $(date +%s) / 60 ))
+# 注意：aapt2 link 的 --version-code/--version-name 会被 manifest 里的属性覆盖，所以直接把版本写进一份临时 manifest
+sed -e "s/@VERSION_CODE@/${VCODE}/" -e "s/@VERSION_NAME@/${VNAME}/" "$ROOT/AndroidManifest.xml" > "$OUT/AndroidManifest.xml"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
-  --manifest "$ROOT/AndroidManifest.xml" -A "$OUT/assets" \
-  --min-sdk-version 26 --target-sdk-version 36 \
-  --version-code "$VCODE" --version-name "$VNAME" "$OUT/res.zip"
+  --manifest "$OUT/AndroidManifest.xml" -A "$OUT/assets" \
+  --min-sdk-version 26 --target-sdk-version 36 "$OUT/res.zip"
 
 echo "[5/7] javac + d8"
 "$JDK_JAVAC" -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" \

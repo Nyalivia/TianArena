@@ -2,6 +2,7 @@
 // 作用：① 行为克隆的教师 ② 训练对练基线 ③ 设置页可切换的"脚本 AI"引擎
 import { CFG, TEAMS } from './config.js';
 import { DEG, clamp, wrapAngle, raycast, pointSegmentDist } from './geom.js';
+import { spreadNow } from './weapons.js';
 import { swayPhaseOf } from './features.js';
 
 export class BotBrain {
@@ -150,13 +151,16 @@ export class BotBrain {
     // 战斗间隙主动补弹：非空仓 → 战术换弹，回到 31 发
     else if (!target && this.noTargetT > 0.35 && ammo < 24) reload = true;
 
+    // 点射纪律：burst 武器打满 firstShots 发后停火等扩散回落（短点射 → 精度回到几乎无散布）
+    const burstHold = def.spreadMode === 'burst' && gun.shotsInBurst >= def.burst.firstShots && gun.sinceShot < def.burst.resetTime;
+
     if (target) {
       // ========== 交火 ==========
       this.peeking = false;
       desiredAngle = Math.atan2(target.y - a.y, target.x - a.x);
       const aimErr = Math.abs(wrapAngle(desiredAngle - a.angle));
-      const tolDeg = (def.spread.baseDeg + gun.bloom) * 0.6 + 0.8 + (tDist < 8 ? 1.5 : 0);
-      if (!reloading && aimErr < tolDeg * DEG && tDist <= def.range * 0.92 && ammo > 0) {
+      const tolDeg = spreadNow(gun) * 0.6 + 0.8 + (tDist < 8 ? 1.5 : 0);
+      if (!reloading && !burstHold && aimErr < tolDeg * DEG && tDist <= def.range * 0.92 && ammo > 0) {
         fire = true;
         // 队友挡在枪线上就不开火（避免误伤）
         for (const m of team.agents) {
@@ -228,7 +232,7 @@ export class BotBrain {
             mvx = dx / d2; mvy = dy / d2;
             // 拐角提前枪：探出去之前枪口已经碰到威胁方向 → 短点射（每 0.35s 打一小串）
             const angT = Math.atan2(dy, dx);
-            if (!reloading && ammo > 0 && Math.abs(wrapAngle(angT - a.angle)) < 8 * DEG && (w.time % 0.35) < 0.13) fire = true;
+            if (!reloading && !burstHold && ammo > 0 && Math.abs(wrapAngle(angT - a.angle)) < 8 * DEG && (w.time % 0.35) < 0.13) fire = true;
             if (this.peekT > 0.8) { this.peeking = false; this.spotT = 0; }
           } else {
             this.spotT += dt;

@@ -11,7 +11,7 @@ function episodeFitness(world, team) {
   const kills = world.teams[team].roundScore;
   const deaths = world.teams[other].roundScore;
   let dmgDiff = 0, cover = 0, idle = 0, blocked = 0, oblivious = 0, n = 0;
-  let aimNoFire = 0, openingHouse = 0, reloadTicks = 0, reloadExposed = 0;
+  let aimNoFire = 0, openingHouse = 0, reloadTicks = 0, reloadExposed = 0, sprayShots = 0, shotsTotal = 0;
   for (const a of world.teams[team].agents) {
     dmgDiff += a.rw.dmgDealt - a.rw.dmgTaken;
     cover += a.rw.coverTicks;
@@ -22,6 +22,8 @@ function episodeFitness(world, team) {
     openingHouse += a.rw.openingHouseTicks;
     reloadTicks += a.rw.reloadTicks;
     reloadExposed += a.rw.reloadExposedTicks;
+    sprayShots += a.rw.sprayShots;
+    shotsTotal += a.stats.shots;
     n += a.rw.totalTicks;
   }
   const nn = Math.max(1, n);
@@ -46,7 +48,8 @@ function episodeFitness(world, team) {
     - 0.3 * noKillFrac              // 长时间没有击杀
     + 0.4 * firstBlood              // 每局首杀
     + 0.3 * intervalBonus           // 击杀间隔短
-    - 0.4 * (reloadExposed / Math.max(1, reloadTicks));  // 换弹时暴露当靶子
+    - 0.4 * (reloadExposed / Math.max(1, reloadTicks))   // 换弹时暴露当靶子
+    - 1.0 * (sprayShots / Math.max(1, shotsTotal));      // burst 打散了还在扫（该短点射）
 }
 
 parentPort.on('message', (task) => {

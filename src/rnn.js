@@ -2,6 +2,7 @@
 // 前 3 维输出 tanh（转向/前后/侧移），后 2 维 sigmoid（开火/换弹）
 import { CFG } from './config.js';
 import { DEG, wrapAngle } from './geom.js';
+import { spreadNow } from './weapons.js';
 
 export const DEFAULT_SPEC = { inputDim: CFG.rnn.inputDim, hiddenDim: CFG.rnn.hiddenDim, outputDim: CFG.rnn.outputDim };
 
@@ -151,6 +152,9 @@ export class RnnBrain {
       if (g.mag + g.chamber === 0) a.reload = true;
       // 开火反射（固定层，与 RNN 的 fire 头取"或"）：
       //  ① 看到敌人且准星已经压上去（≤6°）→ 立刻开火，不等 fire 头慢慢升温
+      const spreadOk = spreadNow(g) <= 3.5; // burst 打散了就别再强制开火（交给 RNN 学“停火等回落”）
+      // 短点射纪律反射：burst 武器打满前 firstShots 发后，歇够 resetTime 之前不再开火（保证"短点射"节奏）
+      if (g.def.spreadMode === 'burst' && g.shotsInBurst >= g.def.burst.firstShots && g.sinceShot < g.def.burst.resetTime) a.fire = false;
       if (!g.reloading && g.mag + g.chamber > 0) {
         let sightFire = false;
         if (ag.visible && ag.visible.length) {
@@ -159,7 +163,7 @@ export class RnnBrain {
             if (Math.abs(wrapAngle(ang - ag.angle)) < 6 * DEG) { sightFire = true; break; }
           }
         }
-        if (sightFire) a.fire = true;
+        if (sightFire && spreadOk) a.fire = true;
         //  ② 拐角提前枪：看不到人，但对"最后已知敌人位置"有新鲜情报、正朝它靠近、枪口已对准那个方向 → 点射覆盖
         else if (!a.fire && ag.visible && ag.visible.length === 0 && world && world.teams) {
           const intel = world.teams[ag.team].intel;
@@ -168,7 +172,7 @@ export class RnnBrain {
           if (fresh && fresh.age < 2.2) {
             const d = Math.hypot(fresh.x - ag.x, fresh.y - ag.y);
             const ang = Math.atan2(fresh.y - ag.y, fresh.x - ag.x);
-            if (d > 4 && d < 16 && ag.moving && Math.abs(wrapAngle(ang - ag.angle)) < 7 * DEG && Math.sin(world.time * 22 + ag.id) > 0.25) {
+            if (spreadOk && d > 4 && d < 16 && ag.moving && Math.abs(wrapAngle(ang - ag.angle)) < 7 * DEG && Math.sin(world.time * 22 + ag.id) > 0.25) {
               a.fire = true;
             }
           }

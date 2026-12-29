@@ -1,6 +1,7 @@
 // 观测向量（108 维）。全部在"朝向坐标系"内：x 轴 = 前方，y 轴 = 右方。
 // 布局见 docs/PLAN.md §5.2
 import { CFG } from './config.js';
+import { spreadNorm } from './weapons.js';
 import { DEG, clamp, wrapAngle, raycast, segmentClear } from './geom.js';
 
 export const INPUT_DIM = CFG.rnn.inputDim;
@@ -46,7 +47,7 @@ export function buildFeatures(a, w, out) {
   f[12] = enemyTeam.roundScore / R.scoreCap;
   f[13] = w.timeLeft / R.roundTime;
   f[14] = w.roundIndex / Math.max(1, R.maxRounds - 1);
-  f[15] = def.spread.maxBloomDeg > 0 ? g.bloom / def.spread.maxBloomDeg : 0;
+  f[15] = spreadNorm(g); // 当前散布（归一化 0..1）：burst 武器用来学“打几发该歇一下”
   f[16] = clamp(a.dmgRecent / 40, 0, 1);
   f[17] = w.time - a.lastFiredAt < 0.2 ? 1 : 0;
 

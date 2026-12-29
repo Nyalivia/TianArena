@@ -5,7 +5,7 @@ import { MAP, SOLID } from './map.js';
 import { Nav } from './nav.js';
 import { mulberry32, gauss } from './rng.js';
 import { DEG, clamp, wrapAngle, raycast, segmentClear, segmentCircleDist, resolveCircleRect } from './geom.js';
-import { createGun, gunStep, startReload, finishReload, consumeRound } from './weapons.js';
+import { createGun, gunStep, startReload, finishReload, consumeRound, spreadNow } from './weapons.js';
 import { buildFeatures } from './features.js';
 import { quantize8 } from './rnn.js';
 
@@ -19,6 +19,8 @@ export class World {
     this.brainFactories = opts.brains; // { red: (world, teamKey, idx) => brain, blue: ... }
     this.trackReward = !!opts.trackReward;
     this.startRoundIndex = opts.startRound || 0; // 直接从第 N 局开始（用于训练时覆盖换边后的分布）
+    // 每角色独立装备：opts.loadouts = { red: ['AKS74U', ...5 个], blue: [...] }，不传则用阵营默认武器
+    this.loadouts = opts.loadouts || null;
     this.events = [];
     this.time = 0;
     this.setupTeams();
@@ -55,7 +57,7 @@ export class World {
           spawnIndex: i,
           letter: LETTERS[i],
           name: def.short + LETTERS[i],
-          weaponId: def.weapon,
+          weaponId: this.loadouts && this.loadouts[key] ? this.loadouts[key][i] : def.weapon, // 每角色各自一个武器 ID
           x: 0, y: 0, angle: 0,
           hp: def.hp, maxHp: def.hp,
           gun: createGun(def.weapon),
@@ -73,7 +75,7 @@ export class World {
           wantFire: false,
           moveNoiseT: 0,
           stats: { kills: 0, deaths: 0, shots: 0, hits: 0, dmg: 0, reloads: 0, friendlyKills: 0 },
-          rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0, blockedTicks: 0, obliviousTicks: 0, aimNoFireTicks: 0, openingHouseTicks: 0, reloadTicks: 0, reloadExposedTicks: 0 },
+          rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0, blockedTicks: 0, obliviousTicks: 0, aimNoFireTicks: 0, openingHouseTicks: 0, reloadTicks: 0, reloadExposedTicks: 0, sprayShots: 0 },
           featBuf: new Float32Array(CFG.rnn.inputDim),
           brain: null,
         };
@@ -321,9 +323,15 @@ export class World {
     consumeRound(g);
     a.stats.shots++;
     a.lastFiredAt = this.time;
-    g.bloom = Math.min(def.spread.maxBloomDeg, g.bloom + def.spread.bloomPerShotDeg);
 
-    const spreadDeg = (def.spread.baseDeg + g.bloom) * (a.moving ? def.spread.moveMul : 1);
+    const spreadDeg = spreadNow(g);
+    if (this.trackReward && def.spreadMode === 'burst' && spreadDeg > def.burst.startDeg + 2.5) a.rw.sprayShots++; // 已经打散了还在扫（burst 前 5 发之外继续扫）
+    if (def.spreadMode === 'burst') {
+      g.shotsInBurst++;
+      g.sinceShot = 0;
+    } else {
+      g.bloom = Math.min(def.spread.maxBloomDeg, g.bloom + def.spread.bloomPerShotDeg);
+    }
     const dev = (this.rng() + this.rng() - 1) * spreadDeg * DEG; // 三角分布 ±spreadDeg
     const ang = a.angle + dev;
     const dx = Math.cos(ang);

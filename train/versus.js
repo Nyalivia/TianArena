@@ -133,7 +133,7 @@ async function main() {
       console.log(`-- 进攻方 ${attacker}：对 ${defender} 胜率 ${(cur.wr * 100).toFixed(0)}%（均分 ${cur.kills.toFixed(1)} : ${cur.kd.toFixed(1)}）`);
       if (cur.wr >= args.target) { console.log(`   已达到目标 ${(args.target * 100).toFixed(0)}%，跳过本阶段`); continue; }
       const adam = new Adam(nP, args.lr);
-      let bestWr = cur.wr;
+      let bestWr = -1; // 每个阶段第一次评估就先存一份（即使没超过阶段初胜率）
       for (let gen = 0; gen < args.gens; gen++) {
         const noises = [];
         for (let i = 0; i < P; i++) {
@@ -178,7 +178,7 @@ async function main() {
         if ((gen + 1) % args.evalEvery === 0 || gen === args.gens - 1) {
           cur = await winRate(attacker);
           console.log(`   [${attacker}] gen ${gen + 1}/${args.gens}  胜率 ${(cur.wr * 100).toFixed(0)}%（均分 ${cur.kills.toFixed(1)} : ${cur.kd.toFixed(1)}）  meanF ${mean.toFixed(2)}  ${((Date.now() - t0) / 1000).toFixed(0)}s`);
-          if (cur.wr > bestWr) { bestWr = cur.wr; saveModel(attacker); fs.mkdirSync(path.join(args.out, 'steps'), { recursive: true }); fs.writeFileSync(path.join(args.out, 'steps', `${attacker}-r${round + 1}-g${gen + 1}.json`), fs.readFileSync(path.join(args.out, attacker + '.json'))); }
+          if (cur.wr >= bestWr) { bestWr = cur.wr; saveModel(attacker); fs.mkdirSync(path.join(args.out, 'steps'), { recursive: true }); fs.writeFileSync(path.join(args.out, 'steps', `${attacker}-r${round + 1}-g${gen + 1}.json`), fs.readFileSync(path.join(args.out, attacker + '.json'))); }
           if (cur.wr >= args.target) { console.log(`   ✔ ${attacker} 达到目标胜率`); break; }
         }
       }

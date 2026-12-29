@@ -2,7 +2,10 @@
 import { CFG } from './config.js';
 
 // 说明：
-// - spread：基础散布 + 连发扩散（bloom），单位为度（三角分布 ±）
+// - spread：基础散布 + 连发扩散（bloom），单位为度（三角分布 ±）；spreadMode='burst' 的武器改用 burst 三段式：
+//   前 firstShots 发几乎无散布（startDeg）→ 之后 rampShots 发线性增大 → 到 endDeg 封顶；
+//   停火 resetTime 秒后连发计数清零（所以“短点射”能一直保持高精度）
+// - 每把枪的状态都在各自的 gun 对象里（每角色独立），不共享
 // - chamberSize：膛内容量；noBoltHoldOpen=true 时，战术换弹（膛内有弹）后弹匣 30 + 膛内 1 = 31 发
 // - penetration：预留（当前两把枪都是 0，命中第一个角色后停止）
 // - price / classes / armorPen 等预留字段方便后续模式扩展
@@ -20,7 +23,9 @@ export const WEAPONS = {
     magSize: 30,
     chamberSize: 1,
     noBoltHoldOpen: true,
-    spread: { baseDeg: 3.4, bloomPerShotDeg: 1.0, maxBloomDeg: 7.0, decayDegPerSec: 8.0, moveMul: 1.35 },
+    spreadMode: 'burst',
+    burst: { firstShots: 5, rampShots: 15, startDeg: 0.5, endDeg: 12.0, resetTime: 0.35 },
+    spread: { baseDeg: 3.4, bloomPerShotDeg: 1.0, maxBloomDeg: 7.0, decayDegPerSec: 8.0, moveMul: 1.35 }, // burst 模式只用 moveMul
     recoil: 0, // 预留
     penetration: 0, // 预留：穿透角色数/穿墙
     reloadTactical: 1.9,
@@ -66,8 +71,31 @@ export function createGun(weaponId) {
     reloadType: null, // 'tactical' | 'empty'
     cooldown: 0,
     bloom: 0,
-    shotsInBurst: 0,
+    shotsInBurst: 0, // 当前这一梭子已经打了多少发（burst 模式用）
+    sinceShot: 99, // 距上一发多久（秒）
   };
+}
+
+// 当前散布（度，三角分布 ±）。burst 模式：前 firstShots 发 = startDeg，之后 rampShots 发线性升到 endDeg
+export function spreadNow(gun) {
+  const def = gun.def;
+  const mv = gun.moving ? def.spread.moveMul : 1;
+  if (def.spreadMode === 'burst') {
+    const b = def.burst;
+    const n = gun.shotsInBurst;
+    let deg = b.startDeg;
+    if (n >= b.firstShots) deg = b.startDeg + (b.endDeg - b.startDeg) * Math.min(1, (n - b.firstShots) / b.rampShots);
+    return deg * mv;
+  }
+  return (def.spread.baseDeg + gun.bloom) * mv;
+}
+
+// 归一化散布（0..1，给观测特征用）
+export function spreadNorm(gun) {
+  const def = gun.def;
+  const mv = def.spread.moveMul;
+  if (def.spreadMode === 'burst') return Math.max(0, Math.min(1, spreadNow(gun) / (def.burst.endDeg * mv)));
+  return Math.max(0, Math.min(1, spreadNow(gun) / ((def.spread.baseDeg + def.spread.maxBloomDeg) * mv)));
 }
 
 export function gunTotal(gun) {
@@ -80,8 +108,12 @@ export function gunIsFull(gun) {
 
 export function gunStep(gun, dt) {
   if (gun.cooldown > 0) gun.cooldown -= dt;
-  if (gun.bloom > 0) {
-    gun.bloom = Math.max(0, gun.bloom - gun.def.spread.decayDegPerSec * dt);
+  gun.sinceShot += dt;
+  const def = gun.def;
+  if (def.spreadMode === 'burst') {
+    if (gun.sinceShot > def.burst.resetTime) gun.shotsInBurst = 0; // 停火够久 → 连发计数清零（短点射恢复精度）
+  } else if (gun.bloom > 0) {
+    gun.bloom = Math.max(0, gun.bloom - def.spread.decayDegPerSec * dt);
   }
 }
 
@@ -124,6 +156,7 @@ export function finishReload(gun) {
   }
   gun.bloom = 0;
   gun.shotsInBurst = 0;
+  gun.sinceShot = 99;
 }
 
 // 消耗一发子弹（开火前调用）；返回 false 表示打空（枪内已无弹）
