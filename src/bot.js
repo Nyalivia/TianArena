@@ -2,6 +2,7 @@
 // 作用：① 行为克隆的教师 ② 训练对练基线 ③ 设置页可切换的"脚本 AI"引擎
 import { CFG, TEAMS } from './config.js';
 import { DEG, clamp, wrapAngle, raycast, pointSegmentDist } from './geom.js';
+import { swayPhaseOf } from './features.js';
 
 export class BotBrain {
   constructor(opts = {}) {
@@ -110,11 +111,21 @@ export class BotBrain {
         threat = { x: best.x, y: best.y };
         threatKind = 'intel';
       } else {
+        // 枪声最优先；其次是脚步声（移动噪声）——听到就转过去/上前查看
         let bs = null;
         for (const s of a.sounds) if (s.kind === 'fire' && (!bs || s.age < bs.age)) bs = s;
         if (bs && bs.age < 0.8) {
           threat = { x: a.x + Math.cos(bs.bearing) * 14, y: a.y + Math.sin(bs.bearing) * 14 };
           threatKind = 'sound';
+        } else {
+          let ms = null;
+          for (const s of a.sounds) if (s.kind === 'move' && s.age < 0.55 && (!ms || s.age < ms.age)) ms = s;
+          if (ms) {
+            // 响度 ≈ 1 - d/R（R 取 11 作估计），给一个大约的距离
+            const d = Math.min(12, Math.max(2.5, 11 * (1 - ms.loudness)));
+            threat = { x: a.x + Math.cos(ms.bearing) * d, y: a.y + Math.sin(ms.bearing) * d };
+            threatKind = 'sound';
+          }
         }
       }
     }
@@ -246,6 +257,13 @@ export class BotBrain {
       }
     }
 
+    // ---- 头部摆动（找视野）：没有可见敌人时，视线在前进/警戒方向上左右扫（±40°~±65°）----
+    // 有可见敌人时不摆（直接瞄准）；"扫视"相位由 w.time 决定，并已作为特征 104/105 提供给 RNN
+    if (!target) {
+      const amp = (scan ? CFG.agent.sway.ampScanDeg : CFG.agent.sway.ampMoveDeg) * DEG;
+      desiredAngle += amp * Math.sin(swayPhaseOf(a.idx, w.time));
+    }
+
     // ---- 队友分离 ----
     for (const m of team.agents) {
       if (m === a) continue;
@@ -265,13 +283,8 @@ export class BotBrain {
     const ml = Math.hypot(fwd, strafe);
     if (ml > 1) { fwd /= ml; strafe /= ml; }
 
-    let turn;
-    if (scan) {
-      turn = 0.07; // ≈ 63°/s 的缓慢扫视
-    } else {
-      const maxTurnPerTick = CFG.agent.maxTurnRate * DEG * dt;
-      turn = clamp(wrapAngle(desiredAngle - a.angle) / maxTurnPerTick, -1, 1);
-    }
+    const maxTurnPerTick = CFG.agent.maxTurnRate * DEG * dt;
+    const turn = clamp(wrapAngle(desiredAngle - a.angle) / maxTurnPerTick, -1, 1);
     return { turn, fwd, strafe, fire, reload };
   }
 }

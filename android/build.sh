@@ -33,7 +33,7 @@ echo "[4/7] aapt2 link"
 "$BT/aapt2" link -o "$OUT/base.apk" -I "$ANDROID_JAR" \
   --manifest "$ROOT/AndroidManifest.xml" -A "$OUT/assets" \
   --min-sdk-version 26 --target-sdk-version 36 \
-  --version-code 1 --version-name 0.1.0 "$OUT/res.zip"
+  --version-code 2 --version-name 0.1.2 "$OUT/res.zip"
 
 echo "[5/7] javac + d8"
 "$JDK_JAVAC" -source 8 -target 8 -Xlint:-options -bootclasspath "$ANDROID_JAR" \

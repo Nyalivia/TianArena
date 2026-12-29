@@ -16,9 +16,11 @@ const POS_W = [0, 0, 0, 2.5, 4.0]; // 正样本加权（开火/换弹标签稀�
 const TURN_BOOST = 5.0;
 // 被阻挡加权：对"上一 tick 被墙挡住"的状态（特征 89）加大移动损失权重，教它绕开障碍而不是蹭墙
 const BLOCK_BOOST = 0.0;
+// 摆头加权：没有可见敌人（特征 19 = 0）时加大转向损失权重，教它"左右扫视找目标"
+const SWAY_BOOST = 1.0;
 
 export function parseArgs(argv) {
-  const a = { iters: 80, episode: 45, batch: 96, lr: 1.2e-3, out: 'models', seed: 12345, daggerFrom: 0.45, truncL: 64, warmW: 32, resume: null, hidden: 32, noise: 0.1, turnGain: 4.5 };
+  const a = { iters: 80, episode: 45, batch: 96, lr: 1.2e-3, out: 'models', seed: 12345, daggerFrom: 0.45, truncL: 64, warmW: 32, resume: null, hidden: 32, noise: 0.1, turnGain: 4.5, rangeP: 0 };
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i];
     const v = argv[i + 1];
@@ -33,8 +35,16 @@ export function parseArgs(argv) {
     else if (k === '--hidden') { a.hidden = parseInt(v, 10); i++; }
     else if (k === '--noise') { a.noise = parseFloat(v); i++; }
     else if (k === '--turnGain') { a.turnGain = parseFloat(v); i++; }
+    else if (k === '--rangeP') { a.rangeP = parseFloat(v); i++; }
   }
   return a;
+}
+
+// 靶子脑子：站着不动、不还手、慢慢转（给另一侧大量"发现敌人→转向→开火"的示范数据）
+class DummyBrain {
+  constructor() { this.t = 0; }
+  reset() { this.t = 0; }
+  act() { return { turn: 0.02, fwd: 0, strafe: 0, fire: false, reload: false }; }
 }
 
 // ---------- 数据采集 ----------
@@ -92,7 +102,7 @@ class RecordBrain {
   }
 }
 
-function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weights, spec, rng, turnGain = 1 }) {
+function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weights, spec, rng, turnGain = 1, dummyTeam = null }) {
   const maxT = Math.ceil(seconds * CFG.tickRate) + 20;
   const store = { t: 0, tick: 0, feat: {}, tgt: {} };
   for (let id = 0; id < 10; id++) {
@@ -100,7 +110,13 @@ function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weig
     store.tgt[id] = new Float32Array(maxT * 5);
   }
   const brains = { red: [], blue: [] };
+  const activeTeams = [];
   for (const team of ['red', 'blue']) {
+    if (dummyTeam === team) {
+      for (let i = 0; i < 5; i++) brains[team].push(new DummyBrain());
+      continue;
+    }
+    activeTeams.push(team);
     for (let i = 0; i < 5; i++) {
       const id = team === 'red' ? i : 5 + i;
       const teacher = new BotBrain({ team, idx: i });
@@ -115,7 +131,7 @@ function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weig
     w.step(dt);
     ticks++;
   }
-  return { T: Math.min(store.t, maxT), feat: store.feat, tgt: store.tgt };
+  return { T: Math.min(store.t, maxT), feat: store.feat, tgt: store.tgt, activeTeams };
 }
 
 // ---------- 单段 BPTT ----------
@@ -150,11 +166,12 @@ export function segmentStep(net, grads, feats, tgts, tStart, W, L, sc) {
     sc.acts.set(a, k * O);
     const aimMis = Math.abs(feats[base + 83]);
     const blocked = feats[base + 89];
+    const noVis = 1 - feats[base + 19];
     for (let o = 0; o < O; o++) {
       const tgt = tgts[(tStart + k) * 5 + o];
       if (o < 3) {
         let wgt = WEIGHTS[o];
-        if (o === 0) wgt *= 1 + TURN_BOOST * aimMis;
+        if (o === 0) wgt *= 1 + TURN_BOOST * aimMis + SWAY_BOOST * noVis;
         else wgt *= 1 + BLOCK_BOOST * blocked;
         loss += 0.5 * (a[o] - tgt) * (a[o] - tgt) * wgt;
       }
@@ -177,12 +194,13 @@ export function segmentStep(net, grads, feats, tgts, tStart, W, L, sc) {
     sc.dH.fill(0);
     const aimMis = Math.abs(feats[(tStart + k) * I + 83]);
     const blocked = feats[(tStart + k) * I + 89];
+    const noVisB = 1 - feats[(tStart + k) * I + 19];
     for (let o = 0; o < O; o++) {
       const tgt = tgts[(tStart + k) * 5 + o];
       let dz;
       if (o < 3) {
         let wgt = WEIGHTS[o];
-        if (o === 0) wgt *= 1 + TURN_BOOST * aimMis;
+        if (o === 0) wgt *= 1 + TURN_BOOST * aimMis + SWAY_BOOST * noVisB;
         else wgt *= 1 + BLOCK_BOOST * blocked;
         dz = wgt * (acts[o] - tgt) * (1 - acts[o] * acts[o]);
       } else {
@@ -351,6 +369,9 @@ async function main() {
     const prog = (it - iterStart) / args.iters;
     const useDagger = prog >= args.daggerFrom;
     const blendP = useDagger ? 0.15 + 0.55 * (prog - args.daggerFrom) / Math.max(1e-6, 1 - args.daggerFrom) : 0;
+    // 打靶/陪练：一定比例的 episode 把某一侧换成"靶子"（站着不还手），给另一侧密集的"发现→转向→开火"样本
+    let dummyTeam = null;
+    if (args.rangeP > 0 && rng() < args.rangeP) dummyTeam = rng() < 0.5 ? 'red' : 'blue';
     const ep = collectEpisode({
       seed: args.seed * 31 + it * 7 + 1,
       seconds: args.episode,
@@ -361,12 +382,13 @@ async function main() {
       spec,
       rng,
       turnGain: args.turnGain,
+      dummyTeam,
     });
     const T = ep.T;
     if (T < W + L + 5) { console.log('episode too short, skip'); continue; }
     let lossSum = 0, accSum = 0, rateSum = 0, n = 0;
     for (let b = 0; b < args.batch; b++) {
-      for (const team of ['red', 'blue']) {
+      for (const team of ep.activeTeams) {
         const id = (team === 'red' ? 0 : 5) + Math.floor(rng() * 5);
         const tStart = W + Math.floor(rng() * (T - W - L - 2));
         const r = segmentStep(nets[team], grads[team], ep.feat[id], ep.tgt[id], tStart, W, L, sc[team]);
@@ -404,6 +426,7 @@ async function main() {
     hidden: args.hidden,
     noise: args.noise,
     turnGain: args.turnGain,
+    rangeP: args.rangeP,
     params: netR.nParams,
     calibrated: cal,
     updatedAt: new Date().toISOString(),

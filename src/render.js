@@ -1,6 +1,7 @@
 // Canvas 2D 上帝视角渲染
 import { CFG, TEAMS, LETTERS } from './config.js';
 import { MAP, SOLID } from './map.js';
+import { raycast } from './geom.js';
 
 const RECT_STYLE = {
   wall: { fill: '#1b2230', stroke: '#2a3547' },
@@ -140,18 +141,28 @@ export class Renderer {
       }
     }
 
-    // 视野扇形
+    // 视野扇形（按射线裁剪：被墙挡住，画出来的扇形与 AI 实际能看到的一致）
     if (opts.cones) {
       const half = CFG.agent.visionHalfAngle * Math.PI / 180;
       const R = CFG.agent.visionRange;
+      const NRAY = 28;
       for (const a of world.agents) {
         const col = TEAMS[a.team].color;
-        ctx.fillStyle = hexA(col, 0.055);
+        ctx.fillStyle = hexA(col, 0.06);
+        ctx.strokeStyle = hexA(col, 0.14);
+        ctx.lineWidth = 0.07;
         ctx.beginPath();
         ctx.moveTo(a.x, a.y);
-        ctx.arc(a.x, a.y, R, a.angle - half, a.angle + half);
+        for (let k = 0; k <= NRAY; k++) {
+          const ang = a.angle - half + (2 * half * k) / NRAY;
+          const dx = Math.cos(ang);
+          const dy = Math.sin(ang);
+          const d = raycast(world.solid, a.x, a.y, dx, dy, R);
+          ctx.lineTo(a.x + dx * d, a.y + dy * d);
+        }
         ctx.closePath();
         ctx.fill();
+        ctx.stroke();
       }
     }
 

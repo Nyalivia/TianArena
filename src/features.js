@@ -1,12 +1,16 @@
-// 观测向量（104 维）。全部在"朝向坐标系"内：x 轴 = 前方，y 轴 = 右方。
+// 观测向量（108 维）。全部在"朝向坐标系"内：x 轴 = 前方，y 轴 = 右方。
 // 布局见 docs/PLAN.md §5.2
 import { CFG } from './config.js';
-import { DEG, clamp, wrapAngle, raycast } from './geom.js';
+import { DEG, clamp, wrapAngle, raycast, segmentClear } from './geom.js';
 
 export const INPUT_DIM = CFG.rnn.inputDim;
 export const WALL_ANGLES = [-160, -120, -80, -40, 0, 40, 80, 120, 160].map((d) => d * DEG);
 export const NEAR_WALL_ANGLES = [0, 45, 90, 135, 180, -135, -90, -45].map((d) => d * DEG);
 export const NEAR_WALL_RANGE = 3.5;
+
+export function swayPhaseOf(idx, time) {
+  return 2 * Math.PI * CFG.agent.sway.freq * time + idx * CFG.agent.sway.phasePerIdx;
+}
 
 export function buildFeatures(a, w, out) {
   const f = out || a.featBuf || (a.featBuf = new Float32Array(INPUT_DIM));
@@ -21,6 +25,10 @@ export function buildFeatures(a, w, out) {
   const fy = Math.sin(a.angle);
   const rx = -fy;
   const ry = fx;
+
+  // 最"新鲜"的共享情报（下面多处用到：情报槽、peek 辅助特征）
+  let bestIntel = null;
+  for (const [, rec] of team.intel) if (!bestIntel || rec.age < bestIntel.age) bestIntel = rec;
 
   // ---- 自身 / 对局（0..17）----
   f[0] = a.hp / a.maxHp;
@@ -108,8 +116,19 @@ export function buildFeatures(a, w, out) {
   f[86] = Math.sin(objErr);
   f[87] = Math.cos(objErr);
   f[88] = clamp(Math.hypot(odx, ody) / 60, 0, 1);
-  // 79：是否已到目标点（1 = 距离 ≤ 0 附近，用来区分"赶路"与"原地警戒/扫视"）
+  // 103：是否已到目标点（1 = 距离 ≤ 0 附近，用来区分"赶路"与"原地警戒/扫视"）
   f[103] = clamp(1 - Math.hypot(odx, ody) / 2.5, 0, 1);
+
+  // ---- Peek 辅助（106..107）：对"最后已知敌人位置"我是否被掩体挡住（1=挡住，可以去探头）、到该点的距离 ----
+  if (bestIntel) {
+    f[106] = segmentClear(w.solid, a.x, a.y, bestIntel.x, bestIntel.y) ? 0 : 1;
+    f[107] = clamp(Math.hypot(bestIntel.x - a.x, bestIntel.y - a.y) / 20, 0, 1);
+  }
+
+  // ---- 摆动时钟（104..105）：没有可见敌人时"左右扫视"的相位，教师按这个相位摆动头部，RNN 可直接照抄 ----
+  const swayPhase = swayPhaseOf(a.idx, w.time);
+  f[104] = Math.sin(swayPhase);
+  f[105] = Math.cos(swayPhase);
 
   // ---- 队伍共享情报（31..40，2 个槽，不含当前可见的，按新鲜度）----
   let n = 0;

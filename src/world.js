@@ -72,7 +72,7 @@ export class World {
           wantFire: false,
           moveNoiseT: 0,
           stats: { kills: 0, deaths: 0, shots: 0, hits: 0, dmg: 0, reloads: 0, friendlyKills: 0 },
-          rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0, blockedTicks: 0 },
+          rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0, blockedTicks: 0, obliviousTicks: 0 },
           featBuf: new Float32Array(CFG.rnn.inputDim),
           brain: null,
         };
@@ -504,6 +504,12 @@ export class World {
       rw.totalTicks++;
       if (!a.moving) rw.idleTicks++;
       if (a.moving && a.blockedRatio > 0.5) rw.blockedTicks++; // 想走却被墙挡住（蹭墙）
+      // 茫然：10 单位内有敌人，但自己看不见、队伍也还没有情报（该转头去找）
+      if (a.visible.length === 0 && this.teams[a.team].intel.size === 0) {
+        for (const e of this.agents) {
+          if (e.team !== a.team && Math.hypot(e.x - a.x, e.y - a.y) < 10) { rw.obliviousTicks++; break; }
+        }
+      }
       if (this.time - a.lastFiredAt < 3.0) rw.fireTicks++;
       // 掩体利用：附近 2.5 内有墙 + 没有被任何敌人直接看到 + 最近 3 秒开过火或被打过
       const enemySeeing = this._seenByEnemy(a);

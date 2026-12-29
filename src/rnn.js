@@ -142,9 +142,10 @@ export class RnnBrain {
     const y = this.model.forward(feat);
     this.actCount++;
     const a = decodeAction(y, this.head);
-    // 固定安全反射：枪内 0 发时必换弹（"随时换弹"的兜底；战术换弹时机由 RNN 自己学）
     if (ctx && ctx.agent) {
-      const g = ctx.agent.gun;
+      const ag = ctx.agent;
+      // 固定安全反射：枪内 0 发时必换弹（"随时换弹"的兜底；战术换弹时机由 RNN 自己学）
+      const g = ag.gun;
       if (g.mag + g.chamber === 0) a.reload = true;
     }
     return a;

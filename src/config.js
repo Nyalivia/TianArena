@@ -7,6 +7,8 @@ export const CFG = {
     maxTurnRate: 900, // 转向速度（度/秒），"转向不受限制" 的工程实现（可调）
     visionRange: 28, // 视野距离
     visionHalfAngle: 60, // 视野半角（度）→ 前方 120°
+    // 头部摆动（没有可见敌人时左右扫视来扩大搜索范围）：教师执行，RNN 通过观测里的摆动时钟特征学
+    sway: { freq: 0.4, ampMoveDeg: 40, ampScanDeg: 65, phasePerIdx: 0.7 },
     bodyHalfWidth: 1.0, // 三角形底宽的一半
     bodyLength: 4.0, // 三角形高（= 2 × 底）
     muzzleOffset: 1.5, // 枪口相对角色中心的前向距离
@@ -33,7 +35,7 @@ export const CFG = {
     maxPerAgent: 6,
   },
   rnn: {
-    inputDim: 104,
+    inputDim: 108,
     hiddenDim: 32,
     outputDim: 5,
   },
