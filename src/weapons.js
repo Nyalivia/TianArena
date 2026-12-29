@@ -40,7 +40,7 @@ export const WEAPONS = {
     faction: 'blue',
     classes: ['rifle'],
     price: 2900,
-    damage: 19,
+    damage: 21,
     rpm: 620,
     range: 80,
     falloff: { start: 60, minMul: 0.8 },

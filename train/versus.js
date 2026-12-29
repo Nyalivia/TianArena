@@ -14,7 +14,7 @@ function parseArgs(argv) {
   const a = {
     model: 'models', out: 'models', rounds: 4, gens: 40, pop: 16, sigma: 0.03, lr: 0.0008,
     seconds: 22, seedN: 2, evalSeeds: 4, evalMaxSeconds: 50, evalEvery: 10, target: 0.9,
-    workers: Math.max(1, Math.min(8, os.cpus().length)), seed: 4242, ckptEvery: 10, attacker: 'auto',
+    workers: Math.max(1, Math.min(8, os.cpus().length)), seed: 4242, ckptEvery: 10, attacker: 'auto', teacherFrac: 0.5, only: null, vsTeacher: false,
   };
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i]; const v = argv[i + 1];
@@ -36,6 +36,9 @@ function parseArgs(argv) {
     else if (k === '--seed') { a.seed = parseInt(v, 10); i++; }
     else if (k === '--ckptEvery') { a.ckptEvery = parseInt(v, 10); i++; }
     else if (k === '--attacker') { a.attacker = v; i++; }
+    else if (k === '--teacherFrac') { a.teacherFrac = num(); i++; }
+    else if (k === '--only') { a.only = v; i++; }
+    else if (k === '--vsTeacher') { a.vsTeacher = true; }
   }
   return a;
 }
@@ -113,7 +116,13 @@ async function main() {
   async function winRate(attacker) {
     // 评估也要覆盖换边后的第 2/3 局：seeds 与 startRounds 一一对应
     const startRounds = evalSeeds.map((_, i) => i % 3);
-    const res = await evalPool.run([{ id: 1, spec, red: Array.from(theta.red), blue: Array.from(theta.blue), seeds: evalSeeds, startRounds, maxSeconds: args.evalMaxSeconds }]);
+    const redEng = args.vsTeacher
+      ? (attacker === 'red' ? { rnn: { spec, weights: Array.from(theta.red) } } : 'bot')
+      : { rnn: { spec, weights: Array.from(theta.red) } };
+    const blueEng = args.vsTeacher
+      ? (attacker === 'blue' ? { rnn: { spec, weights: Array.from(theta.blue) } } : 'bot')
+      : { rnn: { spec, weights: Array.from(theta.blue) } };
+    const res = await evalPool.run([{ id: 1, red: redEng, blue: blueEng, seeds: evalSeeds, startRounds, maxSeconds: args.evalMaxSeconds }]);
     let w = 0, k = 0, kd = 0;
     for (const r of res[0].results) {
       k += r.red; kd += r.blue;
@@ -127,13 +136,15 @@ async function main() {
   for (let round = 0; round < args.rounds; round++) {
     const wrRed = await winRate('red');
     console.log(`\n=== 第 ${round + 1} 轮：当前 红胜率 ${(wrRed.wr * 100).toFixed(0)}%（比分 ${wrRed.kills.toFixed(1)} : ${wrRed.kd.toFixed(1)}）`);
-    for (const attacker of ['red', 'blue']) {
+    for (const attacker of (args.only ? [args.only] : ['red', 'blue'])) {
       const defender = attacker === 'red' ? 'blue' : 'red';
       let cur = await winRate(attacker);
       console.log(`-- 进攻方 ${attacker}：对 ${defender} 胜率 ${(cur.wr * 100).toFixed(0)}%（均分 ${cur.kills.toFixed(1)} : ${cur.kd.toFixed(1)}）`);
-      if (cur.wr >= args.target) { console.log(`   已达到目标 ${(args.target * 100).toFixed(0)}%，跳过本阶段`); continue; }
+      if (cur.wr >= args.target) { console.log(`   已达到目标 ${(args.target * 100).toFixed(0)}%，跳过本阶段`); saveModel(attacker); continue; }
       const adam = new Adam(nP, args.lr);
-      let bestWr = -1; // 每个阶段第一次评估就先存一份（即使没超过阶段初胜率）
+      // 阶段开始时先存一份当前权重（保证 out 里至少是"不差于输入"的版本），之后只在胜率刷新时覆盖
+      saveModel(attacker);
+      let bestWr = cur.wr;
       for (let gen = 0; gen < args.gens; gen++) {
         const noises = [];
         for (let i = 0; i < P; i++) {
@@ -143,6 +154,7 @@ async function main() {
         }
         const base = theta[attacker];
         const tasks = [];
+        const nBot = Math.max(0, Math.round(args.seedN * args.teacherFrac)); // 训练 episode 里对手是脚本教师的比例
         for (let i = 0; i < P; i++) {
           for (let sgn = 0; sgn < 2; sgn++) {
             const sign = sgn === 0 ? 1 : -1;
@@ -152,7 +164,7 @@ async function main() {
             for (let s = 0; s < args.seedN; s++) {
               tasks.push({
                 id: c * 100 + s, team: attacker, spec, weights: w,
-                opponent: s === 0 ? { kind: 'bot' } : { kind: 'rnn', model: { spec, weights: Array.from(theta[defender]) } },
+                opponent: (args.vsTeacher || s < nBot) ? { kind: 'bot' } : { kind: 'rnn', model: { spec, weights: Array.from(theta[defender]) } },
                 seeds: [esSeeds[s] + gen * 7 + round * 131], seconds: args.seconds, startRound: (gen + s + round) % 3,
               });
             }
