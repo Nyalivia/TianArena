@@ -261,3 +261,9 @@ arena-rnn/
 
 - 武器：`penetration`（穿透）、`price`（经济）、护甲、`classes`；模式：经济爆破 / 占点（规则与 World 解耦、设置页有占位项）；地图：`map.js` 追加数据。
 - 训练：换 GRU、增加隐藏维度、ES→PPO、更长自博弈。
+
+---
+
+## License
+
+[MIT](LICENSE) © 2026 Nyalivia

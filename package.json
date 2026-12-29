@@ -2,6 +2,7 @@
   "name": "arena-rnn",
   "version": "0.1.0",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "description": "田字格竞技场 5v5 观战：AKS-74U vs M4A1，RNN 训练 AI（H5 + JS）",
   "scripts": {
