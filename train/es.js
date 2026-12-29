@@ -94,6 +94,8 @@ async function main() {
   const theta = { red: Float64Array.from(redJson.weights), blue: Float64Array.from(blueJson.weights) };
   const adam = { red: new Adam(nP, args.lr), blue: new Adam(nP, args.lr) };
   const meta = { red: { ...(redJson.meta || {}) }, blue: { ...(blueJson.meta || {}) } };
+  // 保留 BC 标定出来的输出头（fire/reload 阈值、turnGain），不要被 ES 覆盖成默认值
+  const heads = { red: { ...(redJson.head || {}) }, blue: { ...(blueJson.head || {}) } };
   const rng = mulberry32(args.seed);
   const pool = new WorkerPool(args.workers);
   const P = args.pop >> 1; // 对偶采样对数
@@ -165,8 +167,8 @@ async function main() {
     if ((gen + 1) % 10 === 0 || gen === args.gens - 1) {
       const mk = (t) => ({ ...meta[t], stage: 'es', esGens: (meta[t].esGens || 0) + 1, esSteps: gensDone, updatedAt: new Date().toISOString() });
       fs.mkdirSync(args.out, { recursive: true });
-      const redJsonOut = JSON.stringify(serializeModel({ spec, p: theta.red, nParams: nP }, mk('red')));
-      const blueJsonOut = JSON.stringify(serializeModel({ spec, p: theta.blue, nParams: nP }, mk('blue')));
+      const redJsonOut = JSON.stringify(serializeModel({ spec, p: theta.red, nParams: nP }, mk('red'), heads.red));
+      const blueJsonOut = JSON.stringify(serializeModel({ spec, p: theta.blue, nParams: nP }, mk('blue'), heads.blue));
       fs.writeFileSync(path.join(args.out, 'red.json'), redJsonOut);
       fs.writeFileSync(path.join(args.out, 'blue.json'), blueJsonOut);
       if (args.ckptEvery > 0 && (gen + 1) % args.ckptEvery === 0) {

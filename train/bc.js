@@ -14,6 +14,8 @@ const WEIGHTS = [1.0, 0.6, 0.6, 2.0, 1.0]; // turn, fwd, strafe, fire, reload
 const POS_W = [0, 0, 0, 2.5, 4.0]; // 正样本加权（开火/换弹标签稀疏）
 // 转向误差加权：对"瞄偏了"的状态（|sin(瞄准误差)| 大，特征 83）加大权重，让网络学会大幅转向
 const TURN_BOOST = 5.0;
+// 被阻挡加权：对"上一 tick 被墙挡住"的状态（特征 89）加大移动损失权重，教它绕开障碍而不是蹭墙
+const BLOCK_BOOST = 0.0;
 
 export function parseArgs(argv) {
   const a = { iters: 80, episode: 45, batch: 96, lr: 1.2e-3, out: 'models', seed: 12345, daggerFrom: 0.45, truncL: 64, warmW: 32, resume: null, hidden: 32, noise: 0.1, turnGain: 4.5 };
@@ -37,7 +39,8 @@ export function parseArgs(argv) {
 
 // ---------- 数据采集 ----------
 class RecordBrain {
-  constructor(teacher, policy, agentId, store, maxT, blendP, rng, noiseP = 0) {
+  constructor(teacher, policy, agentId, store, maxT, blendP, rng, noiseP = 0, turnGain = 1) {
+    this.turnGain = turnGain;
     this.teacher = teacher;
     this.policy = policy; // Rnn 实例（DAgger 时按概率自己走位），或 null（纯教师）
     this.id = agentId;
@@ -63,7 +66,8 @@ class RecordBrain {
     st.feat[this.id].set(feat, t * INPUT_DIM);
     const ta = this.teacher.act(feat, ctx);
     const tg = st.tgt[this.id];
-    tg[t * 5] = ta.turn;
+    tg[t * 5] = ta.turn / this.turnGain; // 解码端会乘回 turnGain
+
     tg[t * 5 + 1] = ta.fwd;
     tg[t * 5 + 2] = ta.strafe;
     tg[t * 5 + 3] = ta.fire ? 1 : 0;
@@ -88,7 +92,7 @@ class RecordBrain {
   }
 }
 
-function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weights, spec, rng }) {
+function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weights, spec, rng, turnGain = 1 }) {
   const maxT = Math.ceil(seconds * CFG.tickRate) + 20;
   const store = { t: 0, tick: 0, feat: {}, tgt: {} };
   for (let id = 0; id < 10; id++) {
@@ -101,7 +105,7 @@ function collectEpisode({ seed, seconds, useDagger, blendP = 0, noiseP = 0, weig
       const id = team === 'red' ? i : 5 + i;
       const teacher = new BotBrain({ team, idx: i });
       const policy = useDagger || noiseP > 0 ? new Rnn(spec, weights[team]) : null;
-      brains[team].push(new RecordBrain(teacher, policy, id, store, maxT, blendP, rng, noiseP));
+      brains[team].push(new RecordBrain(teacher, policy, id, store, maxT, blendP, rng, noiseP, turnGain));
     }
   }
   const w = new World({ seed, brains });
@@ -145,9 +149,15 @@ export function segmentStep(net, grads, feats, tgts, tStart, W, L, sc) {
     sc.hp.set(net.hPrev, k * H);
     sc.acts.set(a, k * O);
     const aimMis = Math.abs(feats[base + 83]);
+    const blocked = feats[base + 89];
     for (let o = 0; o < O; o++) {
       const tgt = tgts[(tStart + k) * 5 + o];
-      if (o < 3) loss += 0.5 * (a[o] - tgt) * (a[o] - tgt) * (o === 0 ? WEIGHTS[o] * (1 + TURN_BOOST * aimMis) : WEIGHTS[o]);
+      if (o < 3) {
+        let wgt = WEIGHTS[o];
+        if (o === 0) wgt *= 1 + TURN_BOOST * aimMis;
+        else wgt *= 1 + BLOCK_BOOST * blocked;
+        loss += 0.5 * (a[o] - tgt) * (a[o] - tgt) * wgt;
+      }
       else {
         const wgt = WEIGHTS[o] * (tgt > 0.5 ? POS_W[o] : 1);
         const pr = Math.min(1 - 1e-6, Math.max(1e-6, a[o]));
@@ -166,11 +176,18 @@ export function segmentStep(net, grads, feats, tgts, tStart, W, L, sc) {
     const base = (tStart + k) * I;
     sc.dH.fill(0);
     const aimMis = Math.abs(feats[(tStart + k) * I + 83]);
+    const blocked = feats[(tStart + k) * I + 89];
     for (let o = 0; o < O; o++) {
       const tgt = tgts[(tStart + k) * 5 + o];
       let dz;
-      if (o < 3) dz = (o === 0 ? WEIGHTS[o] * (1 + TURN_BOOST * aimMis) : WEIGHTS[o]) * (acts[o] - tgt) * (1 - acts[o] * acts[o]);
-      else dz = WEIGHTS[o] * (tgt > 0.5 ? POS_W[o] : 1) * (acts[o] - tgt);
+      if (o < 3) {
+        let wgt = WEIGHTS[o];
+        if (o === 0) wgt *= 1 + TURN_BOOST * aimMis;
+        else wgt *= 1 + BLOCK_BOOST * blocked;
+        dz = wgt * (acts[o] - tgt) * (1 - acts[o] * acts[o]);
+      } else {
+        dz = WEIGHTS[o] * (tgt > 0.5 ? POS_W[o] : 1) * (acts[o] - tgt);
+      }
       grads[net.oBo + o] += dz;
       const ro = net.oWo + o * H;
       for (let j = 0; j < H; j++) {
@@ -220,6 +237,24 @@ class Adam {
     }
     return lr;
   }
+}
+
+// 输入维度变大的热启动：旧 Wx 原样保留（旧特征还是同一段下标），新增特征列用小幅随机值初始化
+function expandModel(json, spec, rng) {
+  const old = json.spec;
+  const oldNet = new Rnn(old, json.weights);
+  if (old.inputDim === spec.inputDim && old.hiddenDim === spec.hiddenDim) return oldNet;
+  const net = new Rnn(spec, null);
+  const I0 = old.inputDim, I1 = spec.inputDim, H = spec.hiddenDim;
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < I0; i++) net.p[net.oWx + j * I1 + i] = oldNet.p[oldNet.oWx + j * I0 + i];
+    for (let i = I0; i < I1; i++) net.p[net.oWx + j * I1 + i] = (rng() * 2 - 1) * 0.03;
+  }
+  for (let k = 0; k < H * H; k++) net.p[net.oWh + k] = oldNet.p[oldNet.oWh + k];
+  for (let k = 0; k < H; k++) net.p[net.oBh + k] = oldNet.p[oldNet.oBh + k];
+  for (let k = 0; k < spec.outputDim * H; k++) net.p[net.oWo + k] = oldNet.p[oldNet.oWo + k];
+  for (let k = 0; k < spec.outputDim; k++) net.p[net.oBo + k] = oldNet.p[oldNet.oBo + k];
+  return net;
 }
 
 function saveModel(file, net, meta, head) {
@@ -290,10 +325,10 @@ async function main() {
   if (args.resume) {
     const jr = JSON.parse(fs.readFileSync(path.join(args.resume, 'red.json'), 'utf8'));
     const jb = JSON.parse(fs.readFileSync(path.join(args.resume, 'blue.json'), 'utf8'));
-    netR = new Rnn(jr.spec, jr.weights);
-    netB = new Rnn(jb.spec, jb.weights);
-    iterStart = jr.meta?.iters ?? 0;
-    console.log(`resume from ${args.resume}: iters=${iterStart}`);
+    netR = expandModel(jr, spec, rng);
+    netB = expandModel(jb, spec, rng);
+    iterStart = jr.meta && jr.meta.iters ? jr.meta.iters : 0;
+    console.log(`resume from ${args.resume}: iters=${iterStart}, inputDim ${jr.spec.inputDim} -> ${spec.inputDim}`);
   } else {
     netR = new Rnn(spec, null);
     netB = new Rnn(spec, null);
@@ -325,6 +360,7 @@ async function main() {
       weights: { red: netR.p, blue: netB.p },
       spec,
       rng,
+      turnGain: args.turnGain,
     });
     const T = ep.T;
     if (T < W + L + 5) { console.log('episode too short, skip'); continue; }

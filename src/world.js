@@ -65,12 +65,14 @@ export class World {
           dmgRecent: 0,
           lastFiredAt: -99,
           lastHitTime: -99,
+          blockedRatio: 0,
+          intendedStep: 0,
           moving: false,
           movingSince: 0,
           wantFire: false,
           moveNoiseT: 0,
           stats: { kills: 0, deaths: 0, shots: 0, hits: 0, dmg: 0, reloads: 0, friendlyKills: 0 },
-          rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0 },
+          rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0, blockedTicks: 0 },
           featBuf: new Float32Array(CFG.rnn.inputDim),
           brain: null,
         };
@@ -205,6 +207,34 @@ export class World {
     }
   }
 
+  // ---------------- 导航提示（下一个路点） ----------------
+  updateNavHints(dt) {
+    for (const a of this.agents) {
+      a.navT = (a.navT || 0) - dt;
+      if (a.navT > 0 && a.navTarget) continue;
+      a.navT = 0.25;
+      const team = this.teams[a.team];
+      let obj = this.map.objectives[team.side][a.idx];
+      // 有队伍共享情报（看不见但知道敌人最近位置）→ 导航目标改为情报位置（否则"追踪"阶段只能直线撞墙）
+      let best = null;
+      for (const [, rec] of team.intel) if (!best || rec.age < best.age) best = rec;
+      if (best) obj = best;
+      const path = this.nav.findPath(a.x, a.y, obj.x, obj.y);
+      let target = null;
+      let acc = 0;
+      let px = a.x;
+      let py = a.y;
+      for (const p of path) {
+        acc += Math.hypot(p.x - px, p.y - py);
+        px = p.x;
+        py = p.y;
+        if (acc >= 2.5) { target = p; break; }
+      }
+      if (!target) target = path.length ? path[path.length - 1] : obj;
+      a.navTarget = target;
+    }
+  }
+
   // ---------------- 动作执行 ----------------
   applyAction(a, act, dt) {
     const maxTurn = CFG.agent.maxTurnRate * DEG * dt;
@@ -218,6 +248,7 @@ export class World {
     a.x += (q.f * fx + q.s * rx) * step;
     a.y += (q.f * fy + q.s * ry) * step;
     a.moving = q.f !== 0 || q.s !== 0;
+    a.intendedStep = a.moving ? step : 0;
     a.wantFire = !!act.fire;
     if (act.reload) this.tryReload(a);
   }
@@ -472,6 +503,7 @@ export class World {
       const rw = a.rw;
       rw.totalTicks++;
       if (!a.moving) rw.idleTicks++;
+      if (a.moving && a.blockedRatio > 0.5) rw.blockedTicks++; // 想走却被墙挡住（蹭墙）
       if (this.time - a.lastFiredAt < 3.0) rw.fireTicks++;
       // 掩体利用：附近 2.5 内有墙 + 没有被任何敌人直接看到 + 最近 3 秒开过火或被打过
       const enemySeeing = this._seenByEnemy(a);
@@ -517,12 +549,24 @@ export class World {
     }
     this.time += dt;
     this.perceive(dt);
+    this.updateNavHints(dt);
     for (const a of this.agents) {
+      a.prevX = a.x;
+      a.prevY = a.y;
       const feat = buildFeatures(a, this);
       const act = a.brain.act(feat, { agent: a, world: this, dt });
       this.applyAction(a, act, dt);
     }
     this.resolveCollisions();
+    // 被阻挡比例：想走的距离 vs 碰撞后实际走的距离
+    for (const a of this.agents) {
+      if (a.intendedStep > 1e-6) {
+        const d = Math.hypot(a.x - a.prevX, a.y - a.prevY);
+        a.blockedRatio = clamp(1 - d / a.intendedStep, 0, 1);
+      } else {
+        a.blockedRatio = 0;
+      }
+    }
     for (const a of this.agents) {
       if (a.wantFire) this.tryFire(a);
     }

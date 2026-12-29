@@ -1,10 +1,12 @@
-// 观测向量（92 维）。全部在"朝向坐标系"内：x 轴 = 前方，y 轴 = 右方。
+// 观测向量（104 维）。全部在"朝向坐标系"内：x 轴 = 前方，y 轴 = 右方。
 // 布局见 docs/PLAN.md §5.2
 import { CFG } from './config.js';
 import { DEG, clamp, wrapAngle, raycast } from './geom.js';
 
 export const INPUT_DIM = CFG.rnn.inputDim;
 export const WALL_ANGLES = [-160, -120, -80, -40, 0, 40, 80, 120, 160].map((d) => d * DEG);
+export const NEAR_WALL_ANGLES = [0, 45, 90, 135, 180, -135, -90, -45].map((d) => d * DEG);
+export const NEAR_WALL_RANGE = 3.5;
 
 export function buildFeatures(a, w, out) {
   const f = out || a.featBuf || (a.featBuf = new Float32Array(INPUT_DIM));
@@ -76,6 +78,28 @@ export function buildFeatures(a, w, out) {
     f[85] = clamp(nearDist / A.visionRange, 0, 1);
   }
 
+  // ---- 被阻挡比例（89）：上一 tick 想移动但被墙/角色挡住的程度（0 = 全部走到了，1 = 完全卡住）----
+  f[89] = clamp(a.blockedRatio || 0, 0, 1);
+
+  // ---- 短距墙体测距（92..99）：8 个方向（相对朝向），距离 / 3.5 截断 ----
+  // 长距测距（58..66）只到 10 单位、分辨率 0.1/单位；贴着墙时靠这组短距特征才能"感觉"到墙有多近
+  for (let i = 0; i < NEAR_WALL_ANGLES.length; i++) {
+    const ang = a.angle + NEAR_WALL_ANGLES[i];
+    const d = raycast(w.solid, a.x, a.y, Math.cos(ang), Math.sin(ang), NEAR_WALL_RANGE);
+    f[92 + i] = clamp(d / NEAR_WALL_RANGE, 0, 1);
+  }
+
+  // ---- 导航路点方向（100..102）：局部寻路（A* 到分路目标）给出的"下一个路点"方位与距离 ----
+  // 只有直线目标方向（86..88）时，RNN 遇到集装箱只能直直撞上去再沿墙滑；给出下一个路点等于告诉它"该绕了"
+  if (a.navTarget) {
+    const ndx = a.navTarget.x - a.x;
+    const ndy = a.navTarget.y - a.y;
+    const navErr = wrapAngle(Math.atan2(ndy, ndx) - a.angle);
+    f[100] = Math.sin(navErr);
+    f[101] = Math.cos(navErr);
+    f[102] = clamp(Math.hypot(ndx, ndy) / 10, 0, 1);
+  }
+
   // ---- 分路目标指令（86..88）：模式给定的本路推进点方位（"长官给的方向"），及距离 ----
   const obj = w.map.objectives[team.side][a.idx];
   const odx = obj.x - a.x;
@@ -84,6 +108,8 @@ export function buildFeatures(a, w, out) {
   f[86] = Math.sin(objErr);
   f[87] = Math.cos(objErr);
   f[88] = clamp(Math.hypot(odx, ody) / 60, 0, 1);
+  // 79：是否已到目标点（1 = 距离 ≤ 0 附近，用来区分"赶路"与"原地警戒/扫视"）
+  f[103] = clamp(1 - Math.hypot(odx, ody) / 2.5, 0, 1);
 
   // ---- 队伍共享情报（31..40，2 个槽，不含当前可见的，按新鲜度）----
   let n = 0;

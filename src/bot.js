@@ -239,13 +239,9 @@ export class BotBrain {
         this.patrolT = 0;
         this.patrolGoal = null;
       } else {
-        this.patrolT += dt;
-        if (!this.patrolGoal || this.patrolT > 2.4) {
-          this.patrolGoal = nav.randomWalkableNear(obj.x, obj.y, 9, w.rng);
-          this.patrolT = 0;
-        }
-        const dir = this._follow(a, w, this.patrolGoal, dt);
-        if (dir) { mvx = dir.x; mvy = dir.y; }
+        // 到达分路目标点：原地警戒 + 缓慢扫视。
+        // 注意：这里以前是"随机巡逻点"——对行为克隆来说标签是纯噪声（学习器不知道随机目标），
+        // 学出来就是"在目标点附近乱晃、蹭墙"。改成确定性行为后 RNN 才学得会。
         scan = true;
       }
     }
@@ -271,7 +267,7 @@ export class BotBrain {
 
     let turn;
     if (scan) {
-      turn = 0.18;
+      turn = 0.07; // ≈ 63°/s 的缓慢扫视
     } else {
       const maxTurnPerTick = CFG.agent.maxTurnRate * DEG * dt;
       turn = clamp(wrapAngle(desiredAngle - a.angle) / maxTurnPerTick, -1, 1);

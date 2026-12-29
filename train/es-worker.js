@@ -10,15 +10,17 @@ function episodeFitness(world, team) {
   const other = team === 'red' ? 'blue' : 'red';
   const kills = world.teams[team].roundScore;
   const deaths = world.teams[other].roundScore;
-  let dmgDiff = 0, cover = 0, idle = 0, n = 0;
+  let dmgDiff = 0, cover = 0, idle = 0, blocked = 0, n = 0;
   for (const a of world.teams[team].agents) {
     dmgDiff += a.rw.dmgDealt - a.rw.dmgTaken;
     cover += a.rw.coverTicks;
     idle += a.rw.idleTicks;
+    blocked += a.rw.blockedTicks;
     n += a.rw.totalTicks;
   }
   const nn = Math.max(1, n);
-  return 1.0 * kills - 0.35 * deaths + 0.35 * (dmgDiff / 100) + 0.5 * (cover / nn) - 0.15 * (idle / nn);
+  // 蹭墙（想走被挡）与静止都扣分：鼓励"流畅走位 + 正常对枪"
+  return 1.0 * kills - 0.35 * deaths + 0.35 * (dmgDiff / 100) + 0.5 * (cover / nn) - 0.25 * (idle / nn) - 0.8 * (blocked / nn);
 }
 
 parentPort.on('message', (task) => {

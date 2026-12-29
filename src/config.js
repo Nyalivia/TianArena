@@ -33,7 +33,7 @@ export const CFG = {
     maxPerAgent: 6,
   },
   rnn: {
-    inputDim: 92,
+    inputDim: 104,
     hiddenDim: 32,
     outputDim: 5,
   },
