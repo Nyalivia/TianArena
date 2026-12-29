@@ -126,14 +126,21 @@ export function finishReload(gun) {
   gun.shotsInBurst = 0;
 }
 
-// 消耗一发子弹（开火前调用）；返回 false 表示打空（空仓挂机没弹）
+// 消耗一发子弹（开火前调用）；返回 false 表示打空（枪内已无弹）
+// 模型：膛内 1 发 + 弹匣 30 发；每开一枪，枪机自动从弹匣顶上下一发（只要弹匣还有弹）
 export function consumeRound(gun) {
+  const cs = gun.def.chamberSize;
   if (gun.chamber <= 0) {
     if (gun.mag <= 0) return false;
-    // 无空仓挂机：拉栓把弹匣里一发顶上膛
-    gun.chamber = gun.def.chamberSize;
-    gun.mag -= gun.def.chamberSize;
+    // 手动拉栓：把弹匣里一发顶上膛
+    gun.chamber = cs;
+    gun.mag -= cs;
   }
   gun.chamber -= 1;
+  // 自动循环上膛
+  if (gun.chamber === 0 && gun.mag > 0) {
+    gun.chamber = cs;
+    gun.mag -= cs;
+  }
   return true;
 }

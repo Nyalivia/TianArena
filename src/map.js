@@ -26,8 +26,8 @@ function buildRects() {
     { x: 47, y: 27.5, w: 6, h: 5 },
     { x: 43.5, y: 12, w: 3, h: 3 },
     { x: 53.5, y: 12, w: 3, h: 3 },
-    { x: 43.5, y: 44.5, w: 3, h: 3 },
-    { x: 53.5, y: 44.5, w: 3, h: 3 },
+    { x: 43.5, y: 45, w: 3, h: 3 },
+    { x: 53.5, y: 45, w: 3, h: 3 },
   ];
   for (const c of crates) rects.push({ ...c, kind: 'crate' });
   return rects;
