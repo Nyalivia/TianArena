@@ -184,8 +184,8 @@ async function main() {
       }
     }
   }
-  esPool.close(); evalPool.close();
   const fin = await winRate('red');
   console.log(`\n训练结束：红胜率 ${(fin.wr * 100).toFixed(0)}%（均分 ${fin.kills.toFixed(1)} : ${fin.kd.toFixed(1)}），用时 ${((Date.now() - t0) / 1000).toFixed(0)}s`);
+  esPool.close(); evalPool.close();
 }
 main();
