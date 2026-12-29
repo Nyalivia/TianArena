@@ -1,6 +1,7 @@
 // 自研 RNN 策略网络：Elman RNN  h_t = tanh(Wx x_t + Wh h_{t-1} + bh),  y_t = Wo h_t + bo
 // 前 3 维输出 tanh（转向/前后/侧移），后 2 维 sigmoid（开火/换弹）
 import { CFG } from './config.js';
+import { DEG, wrapAngle } from './geom.js';
 
 export const DEFAULT_SPEC = { inputDim: CFG.rnn.inputDim, hiddenDim: CFG.rnn.hiddenDim, outputDim: CFG.rnn.outputDim };
 
@@ -144,9 +145,35 @@ export class RnnBrain {
     const a = decodeAction(y, this.head);
     if (ctx && ctx.agent) {
       const ag = ctx.agent;
-      // 固定安全反射：枪内 0 发时必换弹（"随时换弹"的兜底；战术换弹时机由 RNN 自己学）
+      const world = ctx.world;
       const g = ag.gun;
+      // 固定安全反射：枪内 0 发时必换弹（"随时换弹"的兜底；战术换弹时机由 RNN 自己学）
       if (g.mag + g.chamber === 0) a.reload = true;
+      // 开火反射（固定层，与 RNN 的 fire 头取"或"）：
+      //  ① 看到敌人且准星已经压上去（≤6°）→ 立刻开火，不等 fire 头慢慢升温
+      if (!g.reloading && g.mag + g.chamber > 0) {
+        let sightFire = false;
+        if (ag.visible && ag.visible.length) {
+          for (const e of ag.visible) {
+            const ang = Math.atan2(e.y - ag.y, e.x - ag.x);
+            if (Math.abs(wrapAngle(ang - ag.angle)) < 6 * DEG) { sightFire = true; break; }
+          }
+        }
+        if (sightFire) a.fire = true;
+        //  ② 拐角提前枪：看不到人，但对"最后已知敌人位置"有新鲜情报、正朝它靠近、枪口已对准那个方向 → 点射覆盖
+        else if (!a.fire && ag.visible && ag.visible.length === 0 && world && world.teams) {
+          const intel = world.teams[ag.team].intel;
+          let fresh = null;
+          for (const [, rec] of intel) if (!fresh || rec.age < fresh.age) fresh = rec;
+          if (fresh && fresh.age < 2.2) {
+            const d = Math.hypot(fresh.x - ag.x, fresh.y - ag.y);
+            const ang = Math.atan2(fresh.y - ag.y, fresh.x - ag.x);
+            if (d > 4 && d < 16 && ag.moving && Math.abs(wrapAngle(ang - ag.angle)) < 7 * DEG && Math.sin(world.time * 22 + ag.id) > 0.25) {
+              a.fire = true;
+            }
+          }
+        }
+      }
     }
     return a;
   }

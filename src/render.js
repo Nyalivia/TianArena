@@ -89,7 +89,7 @@ export class Renderer {
     const s = this.scale;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     // 背景
-    ctx.fillStyle = '#e7ecf3';
+    ctx.fillStyle = '#f3f6fa';
     ctx.fillRect(0, 0, this.cssW, this.cssH);
 
     ctx.save();
@@ -97,7 +97,7 @@ export class Renderer {
     ctx.scale(s, s);
 
     // 码头地面
-    ctx.fillStyle = '#eff3f8';
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, MAP.width, MAP.height);
     // 地面网格
     ctx.strokeStyle = 'rgba(60, 90, 130, 0.09)';

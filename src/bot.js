@@ -226,6 +226,9 @@ export class BotBrain {
             const dy = threat.y - a.y;
             const d2 = Math.hypot(dx, dy) || 1;
             mvx = dx / d2; mvy = dy / d2;
+            // 拐角提前枪：探出去之前枪口已经碰到威胁方向 → 短点射（每 0.35s 打一小串）
+            const angT = Math.atan2(dy, dx);
+            if (!reloading && ammo > 0 && Math.abs(wrapAngle(angT - a.angle)) < 8 * DEG && (w.time % 0.35) < 0.13) fire = true;
             if (this.peekT > 0.8) { this.peeking = false; this.spotT = 0; }
           } else {
             this.spotT += dt;
