@@ -4,9 +4,12 @@ import { World } from '../src/world.js';
 import { CFG } from '../src/config.js';
 import { brainFactories } from '../src/engines.js';
 
+// 适应度：击杀给 +1、死亡只扣 0.7 → "对枪换人"优于"躲着不动（0 分）"，避免 ES 塌缩成消极龟缩
+// + 伤害差、掩体利用（被墙遮挡且近期交过火）、静止惩罚
 function episodeFitness(world, team) {
   const other = team === 'red' ? 'blue' : 'red';
-  const diff = world.teams[team].roundScore - world.teams[other].roundScore;
+  const kills = world.teams[team].roundScore;
+  const deaths = world.teams[other].roundScore;
   let dmgDiff = 0, cover = 0, idle = 0, n = 0;
   for (const a of world.teams[team].agents) {
     dmgDiff += a.rw.dmgDealt - a.rw.dmgTaken;
@@ -14,7 +17,8 @@ function episodeFitness(world, team) {
     idle += a.rw.idleTicks;
     n += a.rw.totalTicks;
   }
-  return diff + 0.35 * (dmgDiff / 100) + 0.5 * (cover / Math.max(1, n)) - 0.1 * (idle / Math.max(1, n));
+  const nn = Math.max(1, n);
+  return 1.0 * kills - 0.7 * deaths + 0.3 * (dmgDiff / 100) + 0.5 * (cover / nn) - 0.15 * (idle / nn);
 }
 
 parentPort.on('message', (task) => {

@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0a0e14">
+<title>田字格竞技场 · RNN 5v5 观战</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ 开始菜单 ============ -->
+  <section id="screen-menu" class="screen active">
+    <div class="menu-glow"></div>
+    <div class="menu-card">
+      <div class="logo-mark">田</div>
+      <h1>田字格竞技场</h1>
+      <p class="subtitle">TIC-TAC ARENA · 5V5 观战</p>
+      <p class="tagline"><span class="t-red">红方 AKS-74U ×5</span><span class="vs">VS</span><span class="t-blue">蓝方 M4A1 ×5</span></p>
+      <div class="menu-buttons">
+        <button id="btn-start" class="btn primary">开始游戏</button>
+        <button id="btn-settings" class="btn">游戏设置</button>
+        <button id="btn-exit" class="btn danger">退出游戏</button>
+      </div>
+      <p class="menu-foot" id="menu-model-info">模型加载中…</p>
+    </div>
+  </section>
+
+  <!-- ============ 游戏设置 ============ -->
+  <section id="screen-settings" class="screen">
+    <div class="settings-card">
+      <h2>游戏设置</h2>
+      <div class="setting-row">
+        <label for="set-mode">模式</label>
+        <select id="set-mode">
+          <option value="5v5-bor3">5v5 · 三局两胜（20 分 / 3 分钟一局，局末换边）</option>
+          <option value="economy" disabled>5v5 · 经济爆破（敬请期待）</option>
+          <option value="koth" disabled>5v5 · 占点（敬请期待）</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="set-map">地图</label>
+        <select id="set-map">
+          <option value="tictac-dock">田字格码头（100 × 60）</option>
+          <option value="warehouse" disabled>集装箱仓库（敬请期待）</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="set-ai">AI 引擎</label>
+        <select id="set-ai">
+          <option value="rnn">RNN 训练模型（red.json / blue.json）</option>
+          <option value="bot">脚本 AI（经典规则）</option>
+        </select>
+      </div>
+      <div class="setting-row">
+        <label for="set-speed">观战倍速</label>
+        <select id="set-speed">
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+      </div>
+      <div class="setting-toggles">
+        <label><input type="checkbox" id="set-cones"> 显示视野扇形（前方 120°）</label>
+        <label><input type="checkbox" id="set-sound"> 显示声波与换弹提示</label>
+        <label><input type="checkbox" id="set-intel"> 显示 AI 情报标记（共享的敌人最后位置）</label>
+        <label><input type="checkbox" id="set-labels"> 显示字母编号（A~E）</label>
+      </div>
+      <div class="setting-note" id="model-info"></div>
+      <div class="settings-actions">
+        <button id="btn-settings-back" class="btn">返回主菜单</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 退出 ============ -->
+  <section id="screen-exit" class="screen">
+    <div class="menu-card">
+      <div class="logo-mark small">退</div>
+      <h2>已退出游戏</h2>
+      <p class="tagline">感谢观看。若浏览器未自动关闭页面，请直接关闭标签页。</p>
+      <div class="menu-buttons">
+        <button id="btn-exit-back" class="btn">返回主菜单</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 观战 ============ -->
+  <section id="screen-game" class="screen">
+    <header id="topbar">
+      <div class="tb-left">
+        <span class="pill" id="tb-round">第 1 局</span>
+        <span class="pill dim" id="tb-rule">先取 20 分 · 3:00 · 三局两胜</span>
+      </div>
+      <div class="tb-score">
+        <div class="score red">
+          <span class="team-tag">红</span>
+          <span class="num" id="tb-red-score">0</span>
+          <span class="wins" id="tb-red-wins"></span>
+        </div>
+        <span class="colon">:</span>
+        <div class="score blue">
+          <span class="wins" id="tb-blue-wins"></span>
+          <span class="num" id="tb-blue-score">0</span>
+          <span class="team-tag">蓝</span>
+        </div>
+      </div>
+      <div class="tb-right">
+        <span class="clock" id="tb-time">03:00</span>
+        <div class="speed-box" id="speed-box">
+          <button class="spd" data-speed="1">1×</button>
+          <button class="spd" data-speed="2">2×</button>
+          <button class="spd" data-speed="4">4×</button>
+        </div>
+        <button id="btn-pause" class="btn tiny">暂停</button>
+        <button id="btn-restart" class="btn tiny">重开</button>
+        <button id="btn-menu" class="btn tiny">菜单</button>
+      </div>
+    </header>
+    <main id="game-main">
+      <div id="stage">
+        <canvas id="view"></canvas>
+        <div id="banner"></div>
+        <div id="killfeed"></div>
+        <div id="result" class="hidden"></div>
+      </div>
+      <aside id="side">
+        <div class="team-panel" id="panel-red"></div>
+        <div class="team-panel" id="panel-blue"></div>
+      </aside>
+    </main>
+  </section>
+
+  <div id="rotate-hint">请横屏观看 · 上帝视角观战需要横屏</div>
+</div>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

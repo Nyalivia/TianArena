@@ -83,7 +83,11 @@ export function serializeModel(rnn, meta, head) {
     format: 'arena-rnn/v1',
     architecture: 'elman-rnn',
     spec: rnn.spec,
-    head: { fire: head && head.fire != null ? head.fire : 0.5, reload: head && head.reload != null ? head.reload : 0.5 },
+    head: {
+      fire: head && head.fire != null ? head.fire : 0.5,
+      reload: head && head.reload != null ? head.reload : 0.5,
+      turnGain: head && head.turnGain != null ? head.turnGain : 1,
+    },
     meta: meta || {},
     weights: Array.from(rnn.p, (v) => Math.round(v * 1e5) / 1e5),
   };
@@ -97,8 +101,9 @@ export function deserializeModel(json) {
 export function decodeAction(act, head) {
   const tf = head && head.fire != null ? head.fire : 0.5;
   const tr = head && head.reload != null ? head.reload : 0.5;
+  const tg = head && head.turnGain != null ? head.turnGain : 1;
   return {
-    turn: act[0],
+    turn: Math.max(-1, Math.min(1, act[0] * tg)),
     fwd: act[1],
     strafe: act[2],
     fire: act[3] > tf,
@@ -123,7 +128,11 @@ export class RnnBrain {
   constructor(model, head) {
     this.kind = 'rnn';
     this.model = model; // Rnn
-    this.head = { fire: head && head.fire != null ? head.fire : 0.5, reload: head && head.reload != null ? head.reload : 0.5 };
+    this.head = {
+      fire: head && head.fire != null ? head.fire : 0.5,
+      reload: head && head.reload != null ? head.reload : 0.5,
+      turnGain: head && head.turnGain != null ? head.turnGain : 1,
+    };
     this.actCount = 0;
   }
   reset() {

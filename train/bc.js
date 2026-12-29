@@ -16,7 +16,7 @@ const POS_W = [0, 0, 0, 2.5, 4.0]; // 正样本加权（开火/换弹标签稀�
 const TURN_BOOST = 5.0;
 
 export function parseArgs(argv) {
-  const a = { iters: 80, episode: 45, batch: 96, lr: 1.2e-3, out: 'models', seed: 12345, daggerFrom: 0.45, truncL: 64, warmW: 32, resume: null, hidden: 32, noise: 0.1 };
+  const a = { iters: 80, episode: 45, batch: 96, lr: 1.2e-3, out: 'models', seed: 12345, daggerFrom: 0.45, truncL: 64, warmW: 32, resume: null, hidden: 32, noise: 0.1, turnGain: 4.5 };
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i];
     const v = argv[i + 1];
@@ -30,6 +30,7 @@ export function parseArgs(argv) {
     else if (k === '--resume') { a.resume = v; i++; }
     else if (k === '--hidden') { a.hidden = parseInt(v, 10); i++; }
     else if (k === '--noise') { a.noise = parseFloat(v); i++; }
+    else if (k === '--turnGain') { a.turnGain = parseFloat(v); i++; }
   }
   return a;
 }
@@ -366,12 +367,14 @@ async function main() {
     batch: args.batch,
     hidden: args.hidden,
     noise: args.noise,
+    turnGain: args.turnGain,
     params: netR.nParams,
     calibrated: cal,
     updatedAt: new Date().toISOString(),
   };
-  saveModel(path.join(args.out, 'red.json'), netR, metaFinal, { fire: cal.red.fire, reload: cal.red.reload });
-  saveModel(path.join(args.out, 'blue.json'), netB, metaFinal, { fire: cal.blue.fire, reload: cal.blue.reload });
+  // 转向增益：RNN 的 tanh 转向输出偏"软"，在自博弈 rollout 上扫描一个固定增益（等效于转向灵敏度标定）
+  saveModel(path.join(args.out, 'red.json'), netR, metaFinal, { fire: cal.red.fire, reload: cal.red.reload, turnGain: args.turnGain });
+  saveModel(path.join(args.out, 'blue.json'), netB, metaFinal, { fire: cal.blue.fire, reload: cal.blue.reload, turnGain: args.turnGain });
   console.log('calibrated:', JSON.stringify(cal));
   console.log('done in', ((Date.now() - t0) / 1000).toFixed(1), 's');
 }

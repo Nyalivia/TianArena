@@ -137,7 +137,7 @@ async function main() {
     const F = new Array(P * 2).fill(0);
     for (let c = 0; c < P * 2; c++) {
       let sum = 0;
-      for (let s = 0; s < args.seedN; s++) sum += res[c * 100 + s];
+      for (let s = 0; s < args.seedN; s++) sum += res[c * args.seedN + s]; // res 按 finalTasks 顺序排列
       F[c] = sum / args.seedN;
     }
     // 标准化（z-score）
@@ -159,8 +159,7 @@ async function main() {
     if (hasNaN) { console.error('NaN in theta, abort'); break; }
     if (gen % 5 === 0 || gen === args.gens - 1) {
       const el = ((Date.now() - t0) / 1000).toFixed(0);
-      const genScore = (mean).toFixed(2);
-      console.log(`gen ${gen + 1}/${args.gens} team=${team} meanF=${genScore} stdF=${std.toFixed(2)} best=${Math.max(...F).toFixed(2)} worst=${Math.min(...F).toFixed(2)} ${el}s`);
+      console.log(`gen ${gen + 1}/${args.gens} team=${team} meanF=${mean.toFixed(3)} stdF=${std.toFixed(2)} best=${Math.max(...F).toFixed(2)} worst=${Math.min(...F).toFixed(2)} ${el}s`);
     }
     if ((gen + 1) % 10 === 0 || gen === args.gens - 1) {
       const mk = (t) => ({ ...meta[t], stage: 'es', esGens: (meta[t].esGens || 0) + 1, esSteps: gensDone, updatedAt: new Date().toISOString() });
