@@ -10,6 +10,7 @@
     "sim": "node tools/sim-cli.js",
     "train:bc": "node train/bc.js",
     "train:es": "node train/es.js",
-    "eval": "node train/eval.js"
+    "eval": "node train/eval.js",
+    "apk": "bash android/build.sh"
   }
 }

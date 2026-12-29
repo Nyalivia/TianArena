@@ -329,7 +329,12 @@ function frame(ts) {
 function bindUI() {
   $('btn-start').onclick = () => startGame();
   $('btn-settings').onclick = () => { syncSettingsUI(); renderModelInfo(); showScreen('settings'); };
-  $('btn-exit').onclick = () => { showScreen('exit'); try { window.close(); } catch (e) { /* 忽略 */ } };
+  $('btn-exit').onclick = () => {
+    // Android WebView 套壳里由原生层关闭 Activity
+    if (window.Android && typeof window.Android.exit === 'function') { window.Android.exit(); return; }
+    showScreen('exit');
+    try { window.close(); } catch (e) { /* 忽略 */ }
+  };
   $('btn-settings-back').onclick = () => showScreen('menu');
   $('btn-exit-back').onclick = () => showScreen('menu');
   $('btn-menu').onclick = () => goMenu();

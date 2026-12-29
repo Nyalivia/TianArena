@@ -33,6 +33,19 @@ node server.js            # 或 npm start ，默认 http://localhost:8080/
 - 快捷键：`空格` 暂停、`1/2/3` 倍速 1×/2×/4×、`Esc` 返回菜单。
 - 调试/截图参数：`?autostart=1&ai=bot&speed=4&ff=25&cones=1&sound=1`（`ff` = 快进秒数）。
 
+### Android APK（WebView 套壳，可选）
+
+```bash
+npm run apk        # = bash android/build.sh → android/build/arena-rnn-debug.apk（debug 签名）
+adb install -r android/build/arena-rnn-debug.apk
+```
+
+- 仍是零依赖、不用 Gradle：`android/build.sh` 用 `aapt2 + javac + d8 + zipalign + apksigner` 直接出包（环境：`ANDROID_HOME` 指向 Android SDK，debug keystore 用 `$ANDROID_HOME/debug.keystore`）。
+- `android/src/.../MainActivity.java`：WebView 壳，`assets/www/` 里打进 `index.html / styles.css / src/*.js / models/*.json`；
+  因为 `file://` 下 ES Modules 与 `fetch(models/*.json)` 都会被拦，所以用 `shouldInterceptRequest` 把 `https://appassets.local/...` 映射到 `assets/www/...` 同源提供；
+  横屏（sensorLandscape）、沉浸全屏、常亮、DOM storage（设置持久化）、控制台日志打进 logcat（tag `ArenaWeb`）、页面里的「退出游戏」通过 `window.Android.exit()` 关闭 Activity。
+- **产物不入库**：`.gitignore` 忽略 `android/build/`、`android/res/`（图标按脚本生成）、`*.apk`；入库的只有 `android/AndroidManifest.xml`、`MainActivity.java`、`build.sh`、`tools/make_icon.py`。
+
 ---
 
 ## 2. 规则（与需求逐条对应）
