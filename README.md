@@ -212,6 +212,7 @@ node tools/sim-cli.js --red bot --blue bot --seed 1 --verbose     # 终端跑完
 node tools/sim-cli.js --red rnn:models/red.json --blue bot        # RNN 红 vs 教师蓝
 node tools/quickplay.mjs models           # 3 个种子 × 2 个对位
 node tools/bc-metrics.js --dir models --seconds 120
+node tools/bench.mjs                      # 仿真/训练速度基准（ticks/s）
 ```
 
 测试覆盖：弹药（31 → 战术换弹 31 → 空仓换弹 30 且更慢）、噪声半径 1.5 倍、120° 视野 / 距离 / 遮挡、

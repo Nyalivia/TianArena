@@ -470,3 +470,50 @@ node train/versus.js --model TianArena/models --oppDir old_models --out new_mode
 
 - `models/red.json`（mtime 2026-12-30，versus 88 轮次）、`models/blue.json`（versus 92 轮次），仍 108→48→5 / 7781 参数，`head` 不变（红 fire 0.63 / reload 0.63，蓝 0.48 / 0.68）。
 - 结论：**两套种子下对旧模型 80%~95% 胜率，满足「稳定战胜敌方旧模型」的交付要求。**
+
+
+---
+
+## 15. 训练速度优化（2026-12-30）
+
+基准工具：`node tools/bench.mjs`（固定种子 60 秒短局，输出 ticks/s 与 ms/tick）。
+
+### 15.1 结果
+
+远程 12 核 / Node 24，交替复测：
+
+| | rnn-vs-rnn 吞吐 | ms/tick |
+|---|---|---|
+| 优化前 | 5418 ~ 5674 ticks/s | 0.176 ~ 0.185 |
+| 优化后 | 7257 ~ 7555 ticks/s | 0.132 ~ 0.138 |
+
+→ 单线程仿真吞吐 **≈ 1.36×**。
+
+**端到端**：同一条 6 轮 `--oppDir` 训练命令（`--rounds 6 --gens 40 --pop 16 --evalSeeds 18 --workers 12`，
+即 §14 那次 **845s** 的命令）**845s → 406s（2.08×）**；每代耗时 ~2.4s → ~1.1s。
+
+### 15.2 做了什么
+
+1. **`Rnn.forwardFast`**（`src/rnn.js`）：构造时把权重转置成 `Wxᵀ(I×H) / Whᵀ(H×H)` 缓存（`syncFast()`）；
+   j 每 8 个一组，8 个标量累加器跑完整个输入循环（`h_next[j] += Wᵀ·x` 顺序遍历，连续内存）。
+   单次前向 7.2µs → ~2.8µs；与 `forward()` 输出最大差 ≤ 6e-16（仅累加顺序不同）。
+   `RnnBrain.act` 走 fast path；`train/bc.js` 的 BPTT 仍用原 `forward()`（每步 Adam 会就地改 `p`，不能缓存转置）。
+2. **`raycast` / `segmentClear`**（`src/geom.js`）：内联 slab 测试，每条射线只做一次除法（预计算 1/dx、1/dy，原来每个矩形最多 4 次除法）。
+3. **`buildFeatures`**（`src/features.js`）：9+8 条墙体测距射线改用和角公式从朝向 cos/sin 旋转得到（省 34 次三角函数）；
+   intel/声音遍历去掉 Map 数组解构的临时数组分配。
+4. **减少热路径分配**：`World.step` 复用 ctx 对象；`RnnBrain.act` 复用动作对象；`applyAction` 内联 `quantize8`。
+5. **评估并行化（最大的一处）**：`train/versus.js` 的 `winRate` 以前把 18 个评估种子放在**一个** evalPool 任务里 →
+   单个 worker 串行跑 18 局，一次评估 4.5~8s。改成**每个种子一个任务**后一次评估 <1s；
+   同一小配置（2 代 × 12 workers）35s → 10s，胜率结果完全一致（72%→83% / 17%→17%，与改前逐位相同）。
+   顺带：对手权重每代只拷一次并用 Float64Array（structured clone 走 memcpy，不再 Array.from 成普通数组）。
+   （为什么之前没发现：训练日志只打 gen 的累计时间，评估的时间混在其中；这次给 `winRate` 加了计时才看到。）
+
+### 15.3 试过但没采用：把前向内核写成 C → WASM
+
+- 用 `clang --target=wasm32 -O3 -msimd128` 写了个无 libc 的 C 前向内核（自实现 exp/tanh，误差 ~1e-12）：
+  行主序版 5.3~7.6µs，转置版 3.03~3.08µs —— 比 JS 的 `forwardFast`（~3.8µs）只快 ~1.2×，还要多一次 wasm 调用与内存拷贝。
+- 结论：**V8 对标量 double 数学已经接近原生速度**，前向/特征这类数值计算换成 C 收益有限（1.2×），
+  真正的大头是结构（对象/GC/调度）。「纯 C 重写整个仿真」按这个比例估计整体 ~2–3×，但要把
+  world/features/nav/weapons 约 1400 行移植到 C 并做差分验证，工程量大、风险高，**暂不做**。
+- 剩余热点（优化后 profile）：`forwardFast` 37%、`findPath` 15%、`buildFeatures` 11%、`raycast` 11%、
+  GC 6%、`resolveCollisions` 4%、`step` 4%。
