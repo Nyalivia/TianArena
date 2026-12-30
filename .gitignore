@@ -6,3 +6,4 @@ train/data/
 android/build/
 *.apk
 *.idsig
+runs/
