@@ -177,6 +177,7 @@ function updatePanels(w) {
       c.hpFill.style.width = (hpK * 100).toFixed(0) + '%';
       c.hp.classList.toggle('mid', hpK <= 0.55 && hpK > 0.25);
       c.hp.classList.toggle('low', hpK <= 0.25);
+      c.hp.classList.toggle('healing', !!a.regenning); // 脱战回血中：血条冒绿光（CSS 动画）
       c.hpText.textContent = `${Math.max(0, Math.round(a.hp))} / ${a.maxHp}`;
       const g = a.gun;
       c.mag.textContent = g.reloading ? `${g.mag}+${g.chamber} ↻` : `${g.mag}+${g.chamber}`;

@@ -46,6 +46,7 @@ export class World {
         kills: 0,
         deaths: 0,
         intel: new Map(), // 敌方 id -> {x, y, age}
+        healed: 0, // 本局累计回血量（训练奖励的「净伤害差」用：抵消对方造成的伤害）
         agents: [],
       };
       this.teams[key] = team;
@@ -74,6 +75,7 @@ export class World {
           movingSince: 0,
           wantFire: false,
           moveNoiseT: 0,
+          regenning: false,
           stats: { kills: 0, deaths: 0, shots: 0, hits: 0, dmg: 0, reloads: 0, friendlyKills: 0 },
           rw: { coverTicks: 0, totalTicks: 0, idleTicks: 0, engagedTicks: 0, dmgDealt: 0, dmgTaken: 0, fireTicks: 0, blockedTicks: 0, obliviousTicks: 0, aimNoFireTicks: 0, openingHouseTicks: 0, reloadTicks: 0, reloadExposedTicks: 0, sprayShots: 0 },
           featBuf: new Float32Array(CFG.rnn.inputDim),
@@ -158,6 +160,7 @@ export class World {
     a.moving = false;
     a.wantFire = false;
     a.moveNoiseT = 0;
+    a.regenning = false;
     if (a.brain) a.brain.reset();
   }
 
@@ -453,6 +456,20 @@ export class World {
           a.stats.reloads++;
           this.emit({ type: 'reloadEnd', agent: a.id, kind: g.reloadType, x: a.x, y: a.y });
         }
+      }
+      // 脱战回血：距上次受伤 ≥ regenDelay 且 距上次开火 ≥ regenDelay 时开始，线性 regenTime 秒回满
+      // （中途受伤或开火立刻中断；回血不提供无敌；复活本身满血不变）
+      if (a.hp < a.maxHp && this.time - a.lastHitTime >= R.regenDelay && this.time - a.lastFiredAt >= R.regenDelay) {
+        const rate = a.maxHp / R.regenTime;
+        const heal = Math.min(a.maxHp - a.hp, rate * dt);
+        a.hp = Math.min(a.maxHp, a.hp + heal);
+        this.teams[a.team].healed += heal;
+        if (!a.regenning) {
+          a.regenning = true;
+          this.emit({ type: 'regenStart', agent: a.id, x: a.x, y: a.y });
+        }
+      } else if (a.regenning) {
+        a.regenning = false;
       }
       // 移动噪声
       if (a.moving) {

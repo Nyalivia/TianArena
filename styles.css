@@ -148,6 +148,13 @@ html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
 .hp i { position: absolute; left: 0; top: 0; bottom: 0; width: 100%; background: #3cb35f; transition: width .12s linear; }
 .hp.mid i { background: #e0a72a; }
 .hp.low i { background: #d64545; }
+/* 脱战回血中：血条冒一下绿光（动画只播一次，随后保持淡绿描边） */
+.hp.healing { animation: healglow .7s ease-out; box-shadow: 0 0 0 2px rgba(70, 210, 125, 0.5); border-color: #8fd6a8; }
+.hp.healing i { background: #45cf7d; }
+@keyframes healglow {
+  0% { box-shadow: 0 0 0 0 rgba(80, 240, 140, 0.95), 0 0 10px 2px rgba(80, 240, 140, 0.9); }
+  100% { box-shadow: 0 0 0 2px rgba(70, 210, 125, 0.5), 0 0 0 0 rgba(80, 240, 140, 0); }
+}
 .hp b { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--mono); font-size: 10px; font-weight: 700; color: #10202f; }
 .c-row2 { display: flex; align-items: center; gap: 7px; margin-top: 3px; font-family: var(--mono); font-size: 11px; flex: none; }
 .rl { flex: 1; height: 5px; background: #e3e9f1; border-radius: 2px; overflow: hidden; position: relative; }

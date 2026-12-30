@@ -286,8 +286,15 @@ export class Renderer {
         const y = a.y - 2.4;
         ctx.fillStyle = 'rgba(255,255,255,0.85)';
         ctx.fillRect(x - 0.15, y - 0.15, w + 0.3, 0.82);
-        ctx.fillStyle = hpK > 0.5 ? '#5ddc7a' : hpK > 0.25 ? '#ffc94a' : '#ff5757';
+        ctx.fillStyle = a.regenning ? '#4fe58a' : hpK > 0.5 ? '#5ddc7a' : hpK > 0.25 ? '#ffc94a' : '#ff5757';
         ctx.fillRect(x, y, w * hpK, 0.52);
+        if (a.regenning) {
+          // 脱战回血中：血条冒绿光（脉动）
+          const pulse = 0.55 + 0.45 * Math.sin(world.time * 14 + a.id);
+          ctx.strokeStyle = `rgba(80, 235, 140, ${(0.45 + 0.45 * pulse).toFixed(3)})`;
+          ctx.lineWidth = 0.22;
+          ctx.strokeRect(x - 0.26, y - 0.26, w + 0.52, 1.04);
+        }
       }
     }
     ctx.restore();

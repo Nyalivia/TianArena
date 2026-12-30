@@ -27,6 +27,8 @@ function episodeFitness(world, team) {
     n += a.rw.totalTicks;
   }
   const nn = Math.max(1, n);
+  // 净伤害差：回血规则下「打出去但被对方回血抹掉」的伤害不算功劳
+  const healedByOpp = world.teams[other].healed || 0;
   // 击杀间隔 / 首杀
   const logs = world.killLog || [];
   const myKills = logs.filter((k) => k.team === team).map((k) => k.t - world.roundStartTime);
@@ -42,7 +44,7 @@ function episodeFitness(world, team) {
   const lastKill = myKills.length ? myKills[myKills.length - 1] : 0;
   const noKillFrac = kills === 0 ? 1 : Math.max(0, Math.min(1, (roundLen - lastKill) / roundLen));
 
-  return 1.0 * kills - 0.2 * deaths + 0.35 * (dmgDiff / 100) + 0.4 * (cover / nn) - 0.25 * (idle / nn) - 0.8 * (blocked / nn) - 0.5 * (oblivious / nn)
+  return 1.0 * kills - 0.2 * deaths + 0.35 * ((dmgDiff - healedByOpp) / 100) + 0.4 * (cover / nn) - 0.25 * (idle / nn) - 0.8 * (blocked / nn) - 0.5 * (oblivious / nn)
     - 0.6 * (aimNoFire / nn)        // 瞄着人不开火
     - 0.5 * (openingHouse / nn)     // 开局窝在出生点不冲
     - 0.3 * noKillFrac              // 长时间没有击杀

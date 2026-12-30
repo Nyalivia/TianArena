@@ -381,3 +381,46 @@ test('地图：矩形与出生点都在场内且不重叠；左右/上下对称'
     assert.ok(mir(r.x, MAP.height - r.y - r.h, r.w, r.h), '上下对称');
   }
 });
+
+test('脱战回血：距上次受伤 / 开火满 5 秒后开始，2 秒线性回满，中途开火或受伤会中断', () => {
+  const dt = 1 / 60;
+  const w = makeWorld(3);
+  const a = w.teams.red.agents[0];
+  const enemy = w.teams.blue.agents[0];
+  a.hp = 30;
+  a.lastHitTime = w.time; // 刚受伤 → 要等 5 秒
+  a.lastFiredAt = -99;
+  for (let i = 0; i < Math.round(4.8 / dt); i++) w.step(dt);
+  assert.equal(a.hp, 30, '5 秒内不该回血');
+  for (let i = 0; i < Math.round(0.5 / dt); i++) w.step(dt);
+  assert.ok(a.hp > 30 && a.hp < 60, `5 秒后应开始回血，当前 ${a.hp}`);
+  assert.equal(a.invuln, 0, '回血不给无敌');
+  assert.ok(a.regenning);
+  const hpMid = a.hp;
+  for (let i = 0; i < Math.round(1.0 / dt); i++) w.step(dt);
+  assert.ok(Math.abs(a.hp - hpMid - 60) < 3, `回血速率应为 满血/2 秒（60/s），1 秒涨了 ${a.hp - hpMid}`);
+  for (let i = 0; i < Math.round(1.5 / dt); i++) w.step(dt);
+  assert.equal(a.hp, a.maxHp, '应回满且不超过上限');
+  assert.ok(w.teams.red.healed > 0, '应累计回血量（净伤害差用）');
+
+  // 开火打断：距上次开火 < 5 秒不回血
+  a.hp = 40;
+  a.lastHitTime = -99;
+  a.lastFiredAt = w.time;
+  for (let i = 0; i < Math.round(3.0 / dt); i++) w.step(dt);
+  assert.equal(a.hp, 40, '刚开火 3 秒内不该回血');
+  a.lastFiredAt = w.time;
+  for (let i = 0; i < Math.round(4.9 / dt); i++) w.step(dt);
+  assert.equal(a.hp, 40);
+
+  // 受伤打断：正在回血时挨打 → 立即停止并重新计时
+  a.lastHitTime = w.time - 6;
+  a.lastFiredAt = -99;
+  for (let i = 0; i < Math.round(0.2 / dt); i++) w.step(dt);
+  assert.ok(a.hp > 40, '应已开始回血');
+  const hpBefore = a.hp;
+  w.damage(a, 5, enemy);
+  assert.ok(a.hp < hpBefore);
+  for (let i = 0; i < Math.round(2.0 / dt); i++) w.step(dt);
+  assert.ok(Math.abs(a.hp - (hpBefore - 5)) < 1e-9, '受伤后 5 秒内应停止回血');
+});

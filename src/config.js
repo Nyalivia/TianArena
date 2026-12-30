@@ -26,6 +26,8 @@ export const CFG = {
     intelMemory: 8.0, // 队伍共享情报的保留时间（秒）
     hitBearingNoise: 7 * Math.PI / 180, // 受击方位误差（标准差近似）
     hitMemory: 1.5, // 受击方位记忆时长（秒）
+    regenDelay: 5.0, // 脱战回血：距上次受伤 / 上次开火都 ≥ 该秒数才开始回血
+    regenTime: 2.0, // 开始回血后线性回满需要的时间（秒）
   },
   audio: {
     memory: 1.2, // 声音记忆时长（秒）
