@@ -14,7 +14,7 @@ function parseArgs(argv) {
   const a = {
     model: 'models', out: 'models', rounds: 4, gens: 40, pop: 16, sigma: 0.03, lr: 0.0008,
     seconds: 22, seedN: 2, evalSeeds: 4, evalMaxSeconds: 50, evalEvery: 10, target: 0.9,
-    workers: Math.max(1, Math.min(8, os.cpus().length)), seed: 4242, ckptEvery: 10, attacker: 'auto', teacherFrac: 0.5, only: null, vsTeacher: false,
+    workers: Math.max(1, Math.min(8, os.cpus().length)), seed: 4242, ckptEvery: 10, attacker: 'auto', teacherFrac: 0.5, only: null, vsTeacher: false, oppDir: null,
   };
   for (let i = 2; i < argv.length; i++) {
     const k = argv[i]; const v = argv[i + 1];
@@ -39,6 +39,7 @@ function parseArgs(argv) {
     else if (k === '--teacherFrac') { a.teacherFrac = num(); i++; }
     else if (k === '--only') { a.only = v; i++; }
     else if (k === '--vsTeacher') { a.vsTeacher = true; }
+    else if (k === '--oppDir') { a.oppDir = v; i++; }
   }
   return a;
 }
@@ -97,6 +98,11 @@ async function main() {
   const theta = { red: Float64Array.from(redJson.weights), blue: Float64Array.from(blueJson.weights) };
   const heads = { red: { ...(redJson.head || {}) }, blue: { ...(blueJson.head || {}) } };
   const meta = { red: { ...(redJson.meta || {}) }, blue: { ...(blueJson.meta || {}) } };
+  // --oppDir：对手用另一个目录里的（冻结的）旧模型——用来做“新模型 vs 旧模型”的对抗训练
+  const oppTheta = args.oppDir ? {
+    red: Float64Array.from(JSON.parse(fs.readFileSync(path.join(args.oppDir, 'red.json'), 'utf8')).weights),
+    blue: Float64Array.from(JSON.parse(fs.readFileSync(path.join(args.oppDir, 'blue.json'), 'utf8')).weights),
+  } : null;
   const rng = mulberry32(args.seed);
   const esPool = new Pool(args.workers, new URL('./es-worker.js', import.meta.url));
   const evalPool = new Pool(args.workers, new URL('./eval-worker.js', import.meta.url));
@@ -116,12 +122,13 @@ async function main() {
   async function winRate(attacker) {
     // 评估也要覆盖换边后的第 2/3 局：seeds 与 startRounds 一一对应
     const startRounds = evalSeeds.map((_, i) => i % 3);
-    const redEng = args.vsTeacher
-      ? (attacker === 'red' ? { rnn: { spec, weights: Array.from(theta.red) } } : 'bot')
-      : { rnn: { spec, weights: Array.from(theta.red) } };
-    const blueEng = args.vsTeacher
-      ? (attacker === 'blue' ? { rnn: { spec, weights: Array.from(theta.blue) } } : 'bot')
-      : { rnn: { spec, weights: Array.from(theta.blue) } };
+    const eng = (side) => {
+      if (attacker === side) return { rnn: { spec, weights: Array.from(theta[side]) } };
+      if (args.vsTeacher) return 'bot';
+      return { rnn: { spec, weights: Array.from((oppTheta || theta)[side]) } }; // 默认对手=当前另一方；--oppDir 时=旧模型
+    };
+    const redEng = eng('red');
+    const blueEng = eng('blue');
     const res = await evalPool.run([{ id: 1, red: redEng, blue: blueEng, seeds: evalSeeds, startRounds, maxSeconds: args.evalMaxSeconds }]);
     let w = 0, k = 0, kd = 0;
     for (const r of res[0].results) {
@@ -164,7 +171,7 @@ async function main() {
             for (let s = 0; s < args.seedN; s++) {
               tasks.push({
                 id: c * 100 + s, team: attacker, spec, weights: w,
-                opponent: (args.vsTeacher || s < nBot) ? { kind: 'bot' } : { kind: 'rnn', model: { spec, weights: Array.from(theta[defender]) } },
+                opponent: (args.vsTeacher || s < nBot) ? { kind: 'bot' } : { kind: 'rnn', model: { spec, weights: Array.from((oppTheta || theta)[defender]) } },
                 seeds: [esSeeds[s] + gen * 7 + round * 131], seconds: args.seconds, startRound: (gen + s + round) % 3,
               });
             }
