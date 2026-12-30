@@ -123,20 +123,28 @@ async function main() {
     // 评估也要覆盖换边后的第 2/3 局：seeds 与 startRounds 一一对应
     const startRounds = evalSeeds.map((_, i) => i % 3);
     const eng = (side) => {
-      if (attacker === side) return { rnn: { spec, weights: Array.from(theta[side]) } };
+      if (attacker === side) return { rnn: { spec, weights: Float64Array.from(theta[side]) } };
       if (args.vsTeacher) return 'bot';
-      return { rnn: { spec, weights: Array.from((oppTheta || theta)[side]) } }; // 默认对手=当前另一方；--oppDir 时=旧模型
+      return { rnn: { spec, weights: Float64Array.from((oppTheta || theta)[side]) } }; // 默认对手=当前另一方；--oppDir 时=旧模型
     };
     const redEng = eng('red');
     const blueEng = eng('blue');
-    const res = await evalPool.run([{ id: 1, red: redEng, blue: blueEng, seeds: evalSeeds, startRounds, maxSeconds: args.evalMaxSeconds }]);
+    // 每个种子一个任务 → 评估也能吃满所有 worker（之前 18 个种子挤在一个任务里，是单线程串行的）
+    const tasks = evalSeeds.map((seed, i) => ({
+      id: i, red: redEng, blue: blueEng, seeds: [seed], startRounds: [startRounds[i]], maxSeconds: args.evalMaxSeconds,
+    }));
+    const res = await evalPool.run(tasks);
     let w = 0, k = 0, kd = 0;
-    for (const r of res[0].results) {
-      k += r.red; kd += r.blue;
-      const s = attacker === 'red' ? r.red - r.blue : r.blue - r.red;
-      if (s > 0) w++;
+    const detail = [];
+    for (const t of res) {
+      for (const r of t.results) {
+        detail.push(r);
+        k += r.red; kd += r.blue;
+        const s = attacker === 'red' ? r.red - r.blue : r.blue - r.red;
+        if (s > 0) w++;
+      }
     }
-    return { wr: w / evalSeeds.length, kills: k / evalSeeds.length, kd: kd / evalSeeds.length, detail: res[0].results };
+    return { wr: w / evalSeeds.length, kills: k / evalSeeds.length, kd: kd / evalSeeds.length, detail };
   }
 
   const t0 = Date.now();
@@ -162,6 +170,8 @@ async function main() {
         const base = theta[attacker];
         const tasks = [];
         const nBot = Math.max(0, Math.round(args.seedN * args.teacherFrac)); // 训练 episode 里对手是脚本教师的比例
+        const oppW = Float64Array.from((oppTheta || theta)[defender]); // 对手权重每代只拷一次（typed array 的 structured clone 是 memcpy）
+        const oppModel = { spec, weights: oppW };
         for (let i = 0; i < P; i++) {
           for (let sgn = 0; sgn < 2; sgn++) {
             const sign = sgn === 0 ? 1 : -1;
@@ -171,7 +181,7 @@ async function main() {
             for (let s = 0; s < args.seedN; s++) {
               tasks.push({
                 id: c * 100 + s, team: attacker, spec, weights: w,
-                opponent: (args.vsTeacher || s < nBot) ? { kind: 'bot' } : { kind: 'rnn', model: { spec, weights: Array.from((oppTheta || theta)[defender]) } },
+                opponent: (args.vsTeacher || s < nBot) ? { kind: 'bot' } : { kind: 'rnn', model: oppModel },
                 seeds: [esSeeds[s] + gen * 7 + round * 131], seconds: args.seconds, startRound: (gen + s + round) % 3,
               });
             }
