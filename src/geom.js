@@ -71,14 +71,39 @@ export function segmentRectT(x0, y0, x1, y1, rect) {
 }
 
 // 射线 (ox,oy)+t*(dx,dy)（dx,dy 为单位向量）与所有实体矩形最近交点距离，超过 maxDist 返回 maxDist
+// 热路径：内联 slab 测试 + 每射线只做一次除法（预计算 1/dx、1/dy）
 export function raycast(rects, ox, oy, dx, dy, maxDist) {
   let best = maxDist;
-  const x1 = ox + dx * maxDist;
-  const y1 = oy + dy * maxDist;
+  const ddx = dx * maxDist;
+  const ddy = dy * maxDist;
+  const invx = Math.abs(ddx) < 1e-12 ? Infinity : 1 / ddx;
+  const invy = Math.abs(ddy) < 1e-12 ? Infinity : 1 / ddy;
   for (let i = 0; i < rects.length; i++) {
-    const t = segmentRectT(ox, oy, x1, y1, rects[i]);
-    if (t < 1) {
-      const d = t * maxDist;
+    const q = rects[i];
+    let tmin = 0;
+    let tmax = 1;
+    if (invx === Infinity) {
+      if (ox < q.x || ox > q.x + q.w) continue;
+    } else {
+      let t1 = (q.x - ox) * invx;
+      let t2 = (q.x + q.w - ox) * invx;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) continue;
+    }
+    if (invy === Infinity) {
+      if (oy < q.y || oy > q.y + q.h) continue;
+    } else {
+      let t1 = (q.y - oy) * invy;
+      let t2 = (q.y + q.h - oy) * invy;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) continue;
+    }
+    if (tmin < 1) {
+      const d = tmin * maxDist;
       if (d < best) best = d;
     }
   }
@@ -87,8 +112,35 @@ export function raycast(rects, ox, oy, dx, dy, maxDist) {
 
 // 两点之间是否无墙遮挡
 export function segmentClear(rects, x0, y0, x1, y1) {
+  const ddx = x1 - x0;
+  const ddy = y1 - y0;
+  const invx = Math.abs(ddx) < 1e-12 ? Infinity : 1 / ddx;
+  const invy = Math.abs(ddy) < 1e-12 ? Infinity : 1 / ddy;
   for (let i = 0; i < rects.length; i++) {
-    if (segmentRectT(x0, y0, x1, y1, rects[i]) <= 1) return false;
+    const q = rects[i];
+    let tmin = 0;
+    let tmax = 1;
+    if (invx === Infinity) {
+      if (x0 < q.x || x0 > q.x + q.w) continue;
+    } else {
+      let t1 = (q.x - x0) * invx;
+      let t2 = (q.x + q.w - x0) * invx;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) continue;
+    }
+    if (invy === Infinity) {
+      if (y0 < q.y || y0 > q.y + q.h) continue;
+    } else {
+      let t1 = (q.y - y0) * invy;
+      let t2 = (q.y + q.h - y0) * invy;
+      if (t1 > t2) { const tmp = t1; t1 = t2; t2 = tmp; }
+      if (t1 > tmin) tmin = t1;
+      if (t2 < tmax) tmax = t2;
+      if (tmin > tmax) continue;
+    }
+    if (tmin <= 1) return false;
   }
   return true;
 }

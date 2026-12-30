@@ -8,6 +8,9 @@ export const INPUT_DIM = CFG.rnn.inputDim;
 export const WALL_ANGLES = [-160, -120, -80, -40, 0, 40, 80, 120, 160].map((d) => d * DEG);
 export const NEAR_WALL_ANGLES = [0, 45, 90, 135, 180, -135, -90, -45].map((d) => d * DEG);
 export const NEAR_WALL_RANGE = 3.5;
+// 相对朝向的测距方向预先算好 cos/sin：射线方向 = 朝向旋转该角度（和角公式），每条射线省 2 次三角函数
+const WALL_REL = WALL_ANGLES.map((b) => [Math.cos(b), Math.sin(b)]);
+const NEAR_WALL_REL = NEAR_WALL_ANGLES.map((b) => [Math.cos(b), Math.sin(b)]);
 
 export function swayPhaseOf(idx, time) {
   return 2 * Math.PI * CFG.agent.sway.freq * time + idx * CFG.agent.sway.phasePerIdx;
@@ -29,7 +32,7 @@ export function buildFeatures(a, w, out) {
 
   // 最"新鲜"的共享情报（下面多处用到：情报槽、peek 辅助特征）
   let bestIntel = null;
-  for (const [, rec] of team.intel) if (!bestIntel || rec.age < bestIntel.age) bestIntel = rec;
+  for (const rec of team.intel.values()) if (!bestIntel || rec.age < bestIntel.age) bestIntel = rec;
 
   // ---- 自身 / 对局（0..17）----
   f[0] = a.hp / a.maxHp;
@@ -92,9 +95,10 @@ export function buildFeatures(a, w, out) {
 
   // ---- 短距墙体测距（92..99）：8 个方向（相对朝向），距离 / 3.5 截断 ----
   // 长距测距（58..66）只到 10 单位、分辨率 0.1/单位；贴着墙时靠这组短距特征才能"感觉"到墙有多近
-  for (let i = 0; i < NEAR_WALL_ANGLES.length; i++) {
-    const ang = a.angle + NEAR_WALL_ANGLES[i];
-    const d = raycast(w.solid, a.x, a.y, Math.cos(ang), Math.sin(ang), NEAR_WALL_RANGE);
+  for (let i = 0; i < NEAR_WALL_REL.length; i++) {
+    const cb = NEAR_WALL_REL[i][0];
+    const sb = NEAR_WALL_REL[i][1];
+    const d = raycast(w.solid, a.x, a.y, fx * cb - fy * sb, fy * cb + fx * sb, NEAR_WALL_RANGE);
     f[92 + i] = clamp(d / NEAR_WALL_RANGE, 0, 1);
   }
 
@@ -135,11 +139,11 @@ export function buildFeatures(a, w, out) {
   let n = 0;
   const cand = a._intelCand || (a._intelCand = []);
   cand.length = 0;
-  for (const [id, rec] of team.intel) {
+  for (const id of team.intel.keys()) {
     let seen = false;
     for (let i = 0; i < vis.length; i++) if (vis[i].id === id) { seen = true; break; }
     if (seen) continue;
-    cand.push(rec);
+    cand.push(team.intel.get(id));
   }
   cand.sort((p, q) => p.age - q.age);
   n = Math.min(2, cand.length);
@@ -185,9 +189,10 @@ export function buildFeatures(a, w, out) {
   }
 
   // ---- 墙体测距（58..66）----
-  for (let i = 0; i < WALL_ANGLES.length; i++) {
-    const ang = a.angle + WALL_ANGLES[i];
-    const d = raycast(w.solid, a.x, a.y, Math.cos(ang), Math.sin(ang), 10);
+  for (let i = 0; i < WALL_REL.length; i++) {
+    const cb = WALL_REL[i][0];
+    const sb = WALL_REL[i][1];
+    const d = raycast(w.solid, a.x, a.y, fx * cb - fy * sb, fy * cb + fx * sb, 10);
     f[58 + i] = clamp(d / 10, 0, 1);
   }
 

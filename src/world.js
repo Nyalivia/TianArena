@@ -226,7 +226,7 @@ export class World {
       let obj = this.map.objectives[team.side][a.idx];
       // 有队伍共享情报（看不见但知道敌人最近位置）→ 导航目标改为情报位置（否则"追踪"阶段只能直线撞墙）
       let best = null;
-      for (const [, rec] of team.intel) if (!best || rec.age < best.age) best = rec;
+      for (const rec of team.intel.values()) if (!best || rec.age < best.age) best = rec;
       if (best) obj = best;
       const path = this.nav.findPath(a.x, a.y, obj.x, obj.y);
       let target = null;
