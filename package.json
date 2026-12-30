@@ -7,7 +7,7 @@
   "description": "田字格竞技场 5v5 观战：AKS-74U vs M4A1，RNN 训练 AI（H5 + JS）",
   "scripts": {
     "start": "node server.js",
-    "test": "node --test tests/",
+    "test": "node --test tests/*.test.js",
     "sim": "node tools/sim-cli.js",
     "train:bc": "node train/bc.js",
     "train:es": "node train/es.js",
