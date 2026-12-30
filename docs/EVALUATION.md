@@ -429,3 +429,44 @@ quickplay（3 种子 × 2 对位）：红 42.7 : 42.7（1-2）、蓝 46.3 : 38.7
 
 入库：`models/red.json`（h48t_red2，versus 77 轮次）、`models/blue.json`（h48t_blue3，versus 73 轮次），108→48→5 / 7781 参数。
 APK：`1.0.2612291849-3e0fb7`（versionCode 29976169）。
+
+
+---
+
+## 14. 对冻结旧模型的 ES 对抗训练（`--oppDir`）—— 新模型稳定战胜旧模型
+
+交付要求：**新一版权重必须能稳定打赢上一版**（旧 `models/red.json`、`models/blue.json`）。
+
+### 14.1 方法与工具
+
+- `train/versus.js` 新增 `--oppDir <目录>`：训练 episode 和胜率评估里，**敌方永远取该目录下冻结的旧模型**，只进化攻击方（红/蓝轮流，或 `--only red|blue`）。
+  训练/评估照旧覆盖第 1/2/3 局（`startRound` 轮换）、短局 22s 训练 + 45s 评估。
+- `tools/h2h.mjs <dirA> <dirB>`：头对头评估 —— ① A.red vs B.blue，② B.red vs A.blue，完整赛制（三局两胜），报比赛胜负/小局/场均击杀。
+- 环境：远程机 `dev-env`（12 核 i5-13400F，Node 24）上的 `TianArena` clone；旧模型备份在仓库外 `old_models/`，新模型输出到 `new_models/`。
+- 命令（6 轮 × 40 代，pop 16，σ 0.02，lr 0.0006，训练 22s × 3 种子，评估 18 种子 × 45s，目标 90%，12 workers）：
+
+```bash
+node train/versus.js --model TianArena/models --oppDir old_models --out new_models \
+  --rounds 6 --gens 40 --pop 16 --sigma 0.02 --lr 0.0006 --seconds 22 --seeds 3 \
+  --teacherFrac 0 --evalSeeds 18 --evalMaxSeconds 45 --evalEvery 10 --target 0.9 --workers 12 --seed 777001
+```
+
+### 14.2 训练过程（耗时 845s）
+
+- 红：第 1 轮 67% → 56%；第 2 轮 30 代时 **94%（19.5 : 14.3）达到目标**，后续阶段直接跳过。
+- 蓝：28% → 39% → 56% → 61% → … 最后 78%（均分 17.1 : 19.4），中途在 33%~78% 波动，每轮只在胜率创新高时覆盖保存。
+- 速度对照：远程 12 核单核实测 5037 ticks/s（RNN 对 RNN），本机 8 核 6398 ticks/s —— 总吞吐只高约 18%（远程单核更慢，主要赢在核数）。
+
+### 14.3 最终头对头（`tools/h2h.mjs`，n=20 完整赛制）
+
+| seed0 | 新红 vs 旧蓝 | 旧红 vs 新蓝 |
+|---|---|---|
+| 500 | **18 胜 2 负（90%）**，小局 38 : 13，场均击杀 48.8 : 44.0 | **新蓝 16 胜 4 负（80%）**，小局 34 : 17，场均击杀 49.0 : 45.3 |
+| 900 | **19 胜 1 负（95%）**，小局 38 : 10 | **新蓝 17 胜 3 负（85%）**，小局 35 : 13 |
+
+新模型 vs 脚本教师（n=20，seed0=500）：红 17 胜 3 负（小局 36 : 7，场均击杀 42.5 : 36.6）；蓝 18 胜 2 负（小局 37 : 8，场均击杀 43.9 : 38.5）。
+
+### 14.4 入库
+
+- `models/red.json`（mtime 2026-12-30，versus 88 轮次）、`models/blue.json`（versus 92 轮次），仍 108→48→5 / 7781 参数，`head` 不变（红 fire 0.63 / reload 0.63，蓝 0.48 / 0.68）。
+- 结论：**两套种子下对旧模型 80%~95% 胜率，满足「稳定战胜敌方旧模型」的交付要求。**
