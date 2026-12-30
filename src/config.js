@@ -46,7 +46,7 @@ export const CFG = {
 // 阵营定义：颜色/武器/血量随阵营走，换边只换左右出生侧
 export const TEAMS = {
   red: { key: 'red', name: '红方', short: '红', color: '#e0453a', dark: '#5a1712', weapon: 'AKS74U', hp: 120, noiseMul: 1.5 },
-  blue: { key: 'blue', name: '蓝方', short: '蓝', color: '#2f7fe0', dark: '#123a63', weapon: 'M4A1', hp: 100, noiseMul: 1.0 },
+  blue: { key: 'blue', name: '蓝方', short: '蓝', color: '#2f7fe0', dark: '#123a63', weapon: 'COLT723', hp: 100, noiseMul: 1.0 },
 };
 
 export const LETTERS = ['A', 'B', 'C', 'D', 'E'];

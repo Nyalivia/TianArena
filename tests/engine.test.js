@@ -33,18 +33,18 @@ test('弹药：开局 31 发，战术换弹回到 31，空仓换弹只有 30 且
   assert.ok(WEAPONS.AKS74U.reloadEmpty > WEAPONS.AKS74U.reloadTactical);
   finishReload(g);
   assert.equal(gunTotal(g), 30);
-  // M4A1 同理
-  const m = createGun('M4A1');
+  // COLT723 同理
+  const m = createGun('COLT723');
   assert.equal(gunTotal(m), 31);
 });
 
 test('武器数值：红方噪声传播距离是蓝方的 150%', () => {
-  assert.equal(WEAPONS.AKS74U.noiseFire * TEAMS.red.noiseMul, WEAPONS.M4A1.noiseFire * TEAMS.blue.noiseMul * 1.5);
-  assert.equal(WEAPONS.AKS74U.noiseMove * TEAMS.red.noiseMul, WEAPONS.M4A1.noiseMove * TEAMS.blue.noiseMul * 1.5);
+  assert.equal(WEAPONS.AKS74U.noiseFire * TEAMS.red.noiseMul, WEAPONS.COLT723.noiseFire * TEAMS.blue.noiseMul * 1.5);
+  assert.equal(WEAPONS.AKS74U.noiseMove * TEAMS.red.noiseMul, WEAPONS.COLT723.noiseMove * TEAMS.blue.noiseMul * 1.5);
   assert.equal(TEAMS.red.hp, 120);
   assert.equal(TEAMS.blue.hp, 100);
   assert.equal(TEAMS.red.weapon, 'AKS74U');
-  assert.equal(TEAMS.blue.weapon, 'M4A1');
+  assert.equal(TEAMS.blue.weapon, 'COLT723');
 });
 
 test('视野：120° 前方锥形，有距离上限与墙体遮挡', () => {
@@ -108,11 +108,11 @@ test('声音：只给敌人、带方位误差；红方噪声更远', () => {
   assert.equal(w.teams.red.agents[1].sounds.length, 0);
   // 蓝方开枪：红方 30 单位处听不到（26 < 30）
   for (const a of w.agents) a.sounds.length = 0;
-  w.emitSound(blue.x, blue.y, WEAPONS.M4A1.noiseFire * TEAMS.blue.noiseMul, 'fire', blue);
+  w.emitSound(blue.x, blue.y, WEAPONS.COLT723.noiseFire * TEAMS.blue.noiseMul, 'fire', blue);
   assert.equal(red.sounds.length, 0);
   // 红方 20 单位处能听到蓝方
   place(red, 30, 30, 0);
-  w.emitSound(blue.x, blue.y, WEAPONS.M4A1.noiseFire * TEAMS.blue.noiseMul, 'fire', blue);
+  w.emitSound(blue.x, blue.y, WEAPONS.COLT723.noiseFire * TEAMS.blue.noiseMul, 'fire', blue);
   assert.equal(red.sounds.length, 1);
 });
 
@@ -311,10 +311,10 @@ test('射击：弹道被墙挡住，命中路径上第一个角色，扣血', ()
   assert.equal(blue.hp, hp1);
 });
 
-test('散布：红方 AKS74U 比蓝方 M4A1 大', () => {
-  assert.ok(WEAPONS.AKS74U.spread.baseDeg > WEAPONS.M4A1.spread.baseDeg);
-  assert.ok(WEAPONS.AKS74U.rpm > WEAPONS.M4A1.rpm);
-  assert.ok(WEAPONS.AKS74U.spread.maxBloomDeg > WEAPONS.M4A1.spread.maxBloomDeg);
+test('散布：红方 AKS74U 比蓝方 柯尔特723 大', () => {
+  assert.ok(WEAPONS.AKS74U.spread.baseDeg > WEAPONS.COLT723.spread.baseDeg);
+  assert.ok(WEAPONS.AKS74U.rpm > WEAPONS.COLT723.rpm);
+  assert.ok(WEAPONS.AKS74U.spread.maxBloomDeg > WEAPONS.COLT723.spread.maxBloomDeg);
 });
 
 test('观测向量 84 维且数值有限、范围合理', () => {

@@ -34,9 +34,10 @@ export const WEAPONS = {
     noiseMove: 9,
     tracer: '#ffb04d',
   },
-  M4A1: {
-    id: 'M4A1',
-    name: 'M4A1',
+  // 柯尔特 Model 723（Colt 723，AR-15 卡宾枪，14.5 英寸枪管）—— 当年还没有 M4；数值沿用原蓝方设定
+  COLT723: {
+    id: 'COLT723',
+    name: '柯尔特 723',
     faction: 'blue',
     classes: ['rifle'],
     price: 2900,

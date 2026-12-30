@@ -5,6 +5,7 @@ import { World } from './world.js';
 import { Rnn, RnnBrain } from './rnn.js';
 import { BotBrain } from './bot.js';
 import { Renderer } from './render.js';
+import { WEAPONS } from './weapons.js';
 
 const $ = (id) => document.getElementById(id);
 const DEFAULT_SETTINGS = { ai: 'rnn', speed: 1, cones: false, sound: false, intel: true, labels: true, mode: '5v5-bor3', map: 'tictac-dock' };
@@ -134,7 +135,7 @@ function buildPanels() {
     el.className = 'team-panel ' + key;
     el.innerHTML =
       `<div class="panel-head" style="--tc:${def.color}">
-         <span class="dot"></span><span class="pname">${def.name}</span><span class="pweapon">${def.weapon} · ${def.hp}HP</span>
+         <span class="dot"></span><span class="pname">${def.name}</span><span class="pweapon">${(WEAPONS[def.weapon] || {}).name || def.weapon} · ${def.hp}HP</span>
          <span class="pks"></span><span class="pside"></span>
        </div>` +
       LETTERS.map((L, i) => `
