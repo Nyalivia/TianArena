@@ -248,15 +248,24 @@ export class World {
   applyAction(a, act, dt) {
     const maxTurn = CFG.agent.maxTurnRate * DEG * dt;
     if (act.turn) a.angle = wrapAngle(a.angle + clamp(act.turn, -1, 1) * maxTurn);
-    const q = quantize8(act.fwd || 0, act.strafe || 0);
+    // 内联 quantize8（八方向量化），避免每 tick 每个角色分配临时对象
+    const qf0 = act.fwd || 0;
+    const qs0 = act.strafe || 0;
+    let f = 0, s = 0;
+    if (Math.hypot(qf0, qs0) >= 0.3) {
+      const k = Math.round(Math.atan2(qs0, qf0) / (Math.PI / 4));
+      const th = k * (Math.PI / 4);
+      f = Math.round(Math.cos(th) * 1e6) / 1e6;
+      s = Math.round(Math.sin(th) * 1e6) / 1e6;
+    }
     const fx = Math.cos(a.angle);
     const fy = Math.sin(a.angle);
     const rx = -fy;
     const ry = fx;
     const step = CFG.agent.speed * dt;
-    a.x += (q.f * fx + q.s * rx) * step;
-    a.y += (q.f * fy + q.s * ry) * step;
-    a.moving = q.f !== 0 || q.s !== 0;
+    a.x += (f * fx + s * rx) * step;
+    a.y += (f * fy + s * ry) * step;
+    a.moving = f !== 0 || s !== 0;
     a.intendedStep = a.moving ? step : 0;
     a.wantFire = !!act.fire;
     if (act.reload) this.tryReload(a);
@@ -592,11 +601,15 @@ export class World {
     this.time += dt;
     this.perceive(dt);
     this.updateNavHints(dt);
+    const ctx = this._ctx || (this._ctx = { agent: null, world: this, dt: 0 });
+    ctx.world = this;
+    ctx.dt = dt;
     for (const a of this.agents) {
       a.prevX = a.x;
       a.prevY = a.y;
       const feat = buildFeatures(a, this);
-      const act = a.brain.act(feat, { agent: a, world: this, dt });
+      ctx.agent = a;
+      const act = a.brain.act(feat, ctx);
       this.applyAction(a, act, dt);
     }
     this.resolveCollisions();

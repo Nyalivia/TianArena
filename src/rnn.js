@@ -198,7 +198,14 @@ export class RnnBrain {
   act(feat, ctx) {
     const y = this.model.forwardFast ? this.model.forwardFast(feat) : this.model.forward(feat);
     this.actCount++;
-    const a = decodeAction(y, this.head);
+    // 复用同一个动作对象（调用方只在本 tick 内读取字段），省掉每 tick 每角色的对象分配
+    const a = this._act || (this._act = { turn: 0, fwd: 0, strafe: 0, fire: false, reload: false, raw: y });
+    a.turn = y[0] * this.head.turnGain; if (a.turn > 1) a.turn = 1; else if (a.turn < -1) a.turn = -1;
+    a.fwd = y[1];
+    a.strafe = y[2];
+    a.fire = y[3] > this.head.fire;
+    a.reload = y[4] > this.head.reload;
+    a.raw = y;
     if (ctx && ctx.agent) {
       const ag = ctx.agent;
       const world = ctx.world;
